@@ -311,7 +311,7 @@ async function finishRecording(o) {
   clearTimeout(rec.timer);
   const cap = await rec.cap.stop();
   const file = outFile(o.out, "video", "mp4");
-  const heard = o["no-audio"] ? [] : [...clips.values()].filter((c) => c.start && c.file).map((c) => ({ file: c.file, start: c.start / 1000, end: c.end ? c.end / 1000 : null, seconds: c.seconds }));
+  const heard = o["no-audio"] ? [] : [...clips.values()].filter((c) => c.start && c.file).map((c) => ({ file: c.file, start: c.start / 1000, end: c.cut ? c.end / 1000 : null, seconds: c.seconds }));
   let made;
   try { made = await encode({ capture: cap, clips: heard, out: file, workDir: opts.dir }); }
   catch (e) { throw new VerifyError("environment", `The video could not be made: ${e.message}`, `${TOOL} doctor checks ffmpeg. The captured frames are in ${rel(path.join(opts.dir, "frames"))}.`); }
@@ -383,7 +383,7 @@ try {
   context = await browser.newContext({ viewport, deviceScaleFactor: 2 });
   if (opts.mic) liveMic = await mic.attachLive(context, { onEvent: (ev) => {
     if (ev.event === "started") clipFor(ev.id).start = ev.wall;
-    if (ev.event === "ended") { const c = clipFor(ev.id); if (ev.stopped) c.end = ev.wall; c.finish(); }
+    if (ev.event === "ended") { const c = clipFor(ev.id); c.end = ev.wall; c.cut = !!ev.stopped; c.finish(); }
   } });
   if (opts.steadyFrames) await mic.steadyFrames(context);
   await context.addInitScript(OVERLAY);
