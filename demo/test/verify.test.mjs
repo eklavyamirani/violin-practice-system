@@ -334,7 +334,9 @@ try {
     assert.equal(as.codec_name, "aac"); assert.equal(video.audioClips, 1);
     assert.ok(video.seconds > 1.5 && video.seconds < 25 && Math.abs(+info.format.duration - video.seconds) < 0.1); assert.ok(video.frames >= 3);
     const rep = JSON.parse(fs.readFileSync(path.join(tmp, "proof.json"), "utf8"));
-    assert.equal(rep.video, "proof.mp4"); assert.equal(rep.app, "standin"); assert.match(rep.recorded, /^\d{4}-\d\d-\d\dT[\d:.]+Z$/);
+    assert.equal(rep.video, "proof.mp4"); assert.equal(rep.app, "standin"); assert.match(rep.browser.playwright, /^\d+\.\d+/);
+    assert.ok(!JSON.stringify(rep).includes(os.homedir()), "the report names no folder of this machine");
+    assert.equal(fs.statSync(path.join(env.VERIFY_HOME, "state/default/session.json")).mode & 0o077, 0, "the session file, which holds the token, is readable by this user only"); assert.match(rep.recorded, /^\d{4}-\d\d-\d\dT[\d:.]+Z$/);
     assert.deepEqual(rep.actions.map((a) => a.command), ["caption", "read", "eval", "caption", "eval", "caption", "click", "audio play", "caption"]);
     assert.match(rep.actions[5].error, /--at is top or bottom/, "what was refused during the recording is in its report too");
     assert.ok(rep.actions.every((a, i) => a.at >= 0 && a.at <= rep.seconds && (i === 0 || a.at >= rep.actions[i - 1].at)));

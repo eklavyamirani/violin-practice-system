@@ -55,7 +55,7 @@ Each has `--help` with its options, its output fields and examples.
 | | `type <selector> <text>` | Type into a field. |
 | | `press <key>` | Press a key or a combination. |
 | | `select <selector> <option>` | Choose an option of a `<select>`. |
-| | `scroll <selector>` | Scroll an element into view. |
+| | `scroll <selector>` | Scroll an element into view (`--offset` leaves room for a bar at the top). |
 | | `wait` | Wait for an expression, an element, a text, or a time. |
 | Read | `read [selector]` | The visible text of the page or of one element. |
 | | `eval <expression>` | A JavaScript expression in the page, or a named probe (`@fix`). |
@@ -66,35 +66,61 @@ Each has `--help` with its options, its output fields and examples.
 | | `audio stop` | Stop it. |
 | Proof | `screenshot` | A PNG of the page or of one element. |
 | | `record start` / `record stop` | A video of the page from now until stop, as an mp4 with the scripted audio on its sound track. |
-| | `caption <text>` | A line of text over the page, so a recording says what it shows. |
+| | `caption <text>` | A line of text over the bottom or the top of the page, so a recording says what it shows. |
 
 ## A typical proof
 
-Start, drive, play audio, record, stop:
+Start, drive, play audio, record, stop. This is the sequence that made the recording for this tool's own pull
+request: the Watch line, a fix with held notes, and the "Clean tries in a row" setting changed in the panel.
 
 ```bash
-V="node demo/runner/verify.mjs"
-$V start                                              # the app with four weeks of made-up practice
-$V eval 'selectEx("n:pattern:1:23@asc_desc")'         # a drill that has a Watch line (eval @drills lists them)
-$V read "#watchOut"                                   # the Watch line's text, to quote in the pull request
-$V record start
-$V caption "Fix this progression: each note held well after it is accepted"
-$V audio play --notes "3x(E4:1.6 F#4+2:2 r:0.7)" --lead-in 1.2   # queued: starts when the page opens the microphone
-$V click "#fixMoveBtn"                                # opens the microphone and starts the fix
-$V watch start @screen                                # what the card and the tuner say, every frame
-$V wait --for 'fix && fix.phase === "break"' --timeout 30
-$V eval @fix                                          # 3 tries, 3 clean, 0 misses
-$V watch stop --json > screen.json                    # evidence that the card never left the sounding note
-$V record stop --out demo/out/verify/fix-held.mp4
-$V stop
+v() { node demo/runner/verify.mjs "$@"; }
+v start --viewport 390x844                           # the app with four weeks of made-up practice
+v eval 'selectEx("n:pattern:1:23@asc_desc")'         # a drill that has a Watch line (eval @drills lists them)
+v scroll "#path" --offset 215                        # the app's top bar stays on screen: leave room for it
+v record start --max-seconds 90
+v caption "The Watch line names the note this drill keeps missing" --at top
+v screenshot --out demo/out/verify/proof/1-watch-line.png
+v read "#watchOut"                                   # its text, to quote in the pull request
+v caption "Fix this progression: each note is held after it is accepted" --at top
+v audio play --notes "3x(E4+5:1.6 F#4+2:2 r:0.7)" --lead-in 2   # queued: starts when the page opens the microphone
+v click "#fixMoveBtn"                                # opens the microphone and starts the fix
+v scroll "#fixPanel" --offset 215
+v watch start @screen                                # what the card and the tuner say, every frame
+v wait --for 'fix && fix.phase === "break"' --timeout 30
+v eval @fix                                          # 3 tries, 3 clean, 0 misses
+v click 'role=button[name="One fewer clean try in a row"]'      # the setting, 3 → 2, during the break
+v read "#fixSetVal"                                  # 2
+v wait --for 'fix && fix.phase === "play"' --timeout 15
+v audio play --notes "2x(E4+5:1.2 F#4+2:1.5 r:0.7)" --lead-in 0.5
+v wait --for 'fix && fix.phase === "done"' --timeout 30
+v eval @fix                                          # done: 2 sets, 5 clean, 0 misses
+v watch stop --json > demo/out/verify/proof/screen-every-frame.json   # the card never left a sounding note
+v record stop --out demo/out/verify/proof/watch-line-and-fix.mp4
+v console --errors                                   # no page errors
+v stop
 ```
 
-(In zsh a variable holding a command is not split into words: use a function instead, `v() { node
-demo/runner/verify.mjs "$@"; }`.)
+(A shell function, because zsh does not split a variable holding a command into words.)
 
-`record stop` also writes `fix-held.json` next to the video: when it was recorded (UTC), with which browser,
-every subcommand run during the recording with its time in the video, the notes that were played and when,
-and any error the page threw.
+`record stop` also writes `watch-line-and-fix.json` next to the video: when it was recorded (UTC), with which
+browser, every subcommand run during the recording with its time in the video, the notes that were played and
+when, and any error the page threw.
+
+Things that make a recording readable:
+
+- **Captions say what is being shown.** `--at top` puts the caption over the top of the page when the bottom is
+  what the recording is about.
+- **Scroll before each scene.** A page with a bar that stays at the top hides what is scrolled under it;
+  `scroll <selector> --offset <px>` leaves room (violin's bar is 204 px high).
+- **Queue the audio, then click.** Audio played before the page opens the microphone starts with the
+  microphone, so its timing against the app is the same in every run.
+- **Wait on the app's state, not on the clock** (`wait --for`), and read the result afterwards (`eval @fix`).
+
+**Attaching the proof.** GitHub has no way for a command to attach a video to a pull request (only a person
+dragging it into the browser can). For this tool's own pull request the proof files were pushed to a branch that
+holds nothing else (`proof/46-verify-tool`) and linked from the description; such a branch can be deleted once
+the pull request is merged or closed. A better way is not built (see "Not built").
 
 ## Output
 
@@ -110,7 +136,8 @@ and any error the page threw.
   machine is not set up.
 - **Files.** Screenshots and videos go to `demo/out/verify/<session>/` unless `--out` says otherwise. The
   session's working files (its log, `actions.jsonl` with every subcommand it ran, generated audio) are in
-  `demo/.cache/verify/<session>/`. Both folders are ignored by git. Times in files are UTC.
+  `demo/.cache/verify/<session>/`. Both folders are ignored by git (`VERIFY_HOME=<folder>` moves both; the
+  tool's own test uses it). Times in files are UTC, and a video's report names no folder of the machine.
 
 ## Limits that are on purpose
 
@@ -177,13 +204,16 @@ onto subcommands:
 | `progress(page)` before and after | `eval @progress` before and after |
 | `--url <base URL>` (test another build) | not offered: see "What it will not do" |
 
-`demo/test/verify-violin.mjs` runs two of their cases this way (a progression with both notes held; a finger
-that lands off and slides in), as a check that the subcommands are enough.
+`demo/test/verify-violin.mjs` runs three of their cases this way (a progression with both notes held and the
+screen read every frame; the setting changed in the panel; a finger that lands off and slides in), as a check
+that the subcommands are enough. The two scripts stay as they are: they are the record of #39.
 
 ## For another app (workout)
 
-Copy the shared files above (workout's drift check lists them as "new upstream") and add to the kit, all
-optional (`demo/CONTRACT.md`, "Verification"):
+Copy the shared files above: workout's drift check (`demo/test/runner-drift.mjs` there) lists the four new
+runner files and `test/verify.test.mjs` as "new upstream: copy it", and `fake-mic.mjs`, `record.mjs` and
+`CONTRACT.md` as "changed upstream". The pinned dependencies are unchanged. Then add to the kit, all optional
+(`demo/CONTRACT.md`, section 5):
 
 ```js
 export default {
@@ -196,13 +226,24 @@ export default {
 };
 ```
 
-Without `verify`, everything except `eval @name` and `audio play --notes / --passage` works. A kit whose `start`
-takes long (workout builds images on a first start) should be started with `start --timeout <seconds>`.
+Without `verify`, everything except `eval @name` and `audio play --notes / --passage` works. Three things to
+decide there, which violin did not have to:
+
+- **A slow start.** The tool waits 90 seconds for the kit's `start` and `ready`; workout's first start builds
+  images (about 12 minutes), so its first `start` needs `--timeout`, or the images built beforehand.
+- **What `stop` leaves.** The session calls the kit's `close()` on `stop`, on its time limit and on SIGTERM, but
+  a session process that is killed outright cannot. The kit's own stop command (`serve.mjs --stop`) stays the
+  way to clear leftovers, and `doctor` there should say so.
+- **Sign-in.** The page the tool holds is the one `loadUrl("")` opens, so the kit's stand-in sign-in has to
+  happen on the way to it, as it does for a demo recording.
 
 ## Not built
 
 - **Before-and-after in one command.** Recording the same steps on the base branch and on the change, side by
   side, would be the best proof of a fix. For now: run the steps in a second checkout with `--session before`.
+- **Attaching a recording to a pull request by command.** See "Attaching the proof" above for what was done
+  instead. The demo runner's upload to Downloads (`publish.mjs`) is for demos the owner asked for and needs the
+  owner's token; using it for every pull request's proof is the owner's decision.
 - **Narration.** The demo runner speaks its captions; a proof video has captions only. The scripted audio is
   on the sound track instead.
 - **Several pages, file uploads, drag gestures, touch.** No change so far has needed them.

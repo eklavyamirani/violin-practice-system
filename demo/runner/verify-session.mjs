@@ -26,7 +26,7 @@ const t = (ms = Date.now()) => +((ms - started) / 1000).toFixed(2);
 const rel = (f) => path.relative(process.cwd(), f) || ".";
 const short = (s, n = 80) => { s = String(s ?? "").replace(/\s+/g, " ").trim(); return s.length > n ? s.slice(0, n - 1) + "…" : s; };
 const within = (p, seconds, onLate) => { let timer; return Promise.race([p, new Promise((_, no) => { timer = setTimeout(() => no(onLate()), seconds * 1000); })]).finally(() => clearTimeout(timer)); };
-const writeJson = (file, value) => { fs.writeFileSync(file + ".tmp", JSON.stringify(value, null, 2) + "\n", { mode: 0o600 }); fs.renameSync(file + ".tmp", file); };
+const writeJson = (file, value, mode = 0o644) => { fs.writeFileSync(file + ".tmp", JSON.stringify(value, null, 2) + "\n", { mode }); fs.renameSync(file + ".tmp", file); };
 
 let browser, kit, srv, context, page, liveMic = null, server, stopping = false;
 const messages = [];          // the page's console and errors: { t, type, text }
@@ -330,7 +330,7 @@ async function finishRecording(o) {
   const report = file.replace(/\.mp4$/i, "") + ".json";
   writeJson(report, {
     video: path.basename(file), recorded: new Date(startMs).toISOString(), seconds: made.seconds, width: made.width, height: made.height, frames: made.frames,
-    app: kit.app, session: opts.name, viewport: opts.viewport, browser: { ...inUse(), chromium: browser.version() },
+    app: kit.app, session: opts.name, viewport: opts.viewport, browser: { playwright: inUse().version, chromium: browser.version() }, // (no paths of this machine: a report may be published)
     audio: [...clips.values()].filter((c) => c.start && c.start < cap.end * 1000 && (!c.end || c.end > startMs)).map((c) => ({ at: sec(c.start), seconds: c.seconds, onSoundTrack: !o["no-audio"], notes: c.timeline.map((n) => ({ ...n, t: +(sec(c.start) + n.t).toFixed(2) })) })),
     actions: actions.slice(rec.first).filter((x) => x.ms >= startMs - 50 && x.command !== "record start").map((x) => ({ at: sec(x.ms), command: x.command, ...(x.args ? { args: x.args } : {}), ...(x.error ? { error: x.error } : {}) })),
     pageErrors: messages.filter((x) => (x.type === "pageerror" || x.type === "error") && x.ms >= startMs).map((x) => ({ at: sec(x.ms), text: x.text })),
@@ -426,7 +426,7 @@ try {
   setTimeout(() => shutdown(`its ${opts.maxMinutes} minutes are up`), opts.maxMinutes * 60000);
   for (const sig of ["SIGTERM", "SIGINT", "SIGHUP"]) process.on(sig, () => shutdown(sig));
   writeJson(sessionFile, { ready: true, name: opts.name, pid: process.pid, port: server.address().port, token, url: srv.url, app: kit.app, viewport, started: new Date(started).toISOString(), stopsAt,
-    browser: { ...inUse(), chromium: browser.version() }, kit: opts.kitDir });
+    browser: { ...inUse(), chromium: browser.version() }, kit: opts.kitDir }, 0o600); // the token is for this user only
   console.log(`[verify] session "${opts.name}" ready: ${srv.url}, stops itself at ${stopsAt}`);
 } catch (e) {
   console.log(`[verify] could not start: ${e.stack || e.message}`);

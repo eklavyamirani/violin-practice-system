@@ -107,7 +107,41 @@ Rules:
 - Keep a repeatability check next to the inputs (violin: `demo/test/scripted-audio.mjs` runs the same input
   three times and compares what the app measured).
 
-## 5. Checklist for a new app
+## 5. Verification (optional)
+
+The verification tool (`demo/runner/verify.mjs`, design in `demo/VERIFY.md`) drives the app through the same kit:
+it calls `start`, opens `loadUrl("")` in one page and waits for `ready`. A kit can add a `verify` object to give
+it more; without one, everything except named probes and audio from notes still works.
+
+```js
+export default {
+  app, viewport, start, ready,             // as above
+  verify: {
+    probes: {                              // optional: what `eval @name` and `watch start @name` read
+      cart: { about: "One sentence: what it tells you.", expr: "a JavaScript expression that returns JSON" },
+    },
+    audio: ({ notes, passage, leadIn, file }) => ({ timeline }),   // optional: only if the app listens
+    audioHelp: "the notation, shown in `audio play --help`",
+  },
+};
+```
+
+Rules:
+
+- **A probe reads, it never changes anything.** One expression, evaluated in the app's page, returning plain
+  data. Name the things a check would otherwise dig out of the app's internals (violin: `@watch`, `@fix`,
+  `@screen`), and say in `about` what each means, so a reviewer can read a check without reading the app.
+- **`audio` writes a 16-bit WAV to `file`** from `notes` (a line of text in the kit's own notation) or `passage`
+  (the same as parsed JSON), with `leadIn` seconds of silence first, and returns
+  `{ timeline: [{ t, seconds, label }] }`: when each sound starts, in seconds from the start of the file. It
+  throws an error that says how to write the notation when it cannot read it. The rules of section 4 hold:
+  made from the app's own definitions, never a recording of a person.
+- **`start` must hand back an address on this machine.** The tool refuses a kit whose `url` is not loopback,
+  so it can never be pointed at a preview or at the public app.
+- **Slow starts.** The tool waits 90 seconds for `start` and `ready` (`start --timeout <seconds>` for more).
+  A kit that builds something on its first start says so in its README.
+
+## 6. Checklist for a new app
 
 1. `demo/kit/kit.mjs` with `app`, `viewport`, `start`, `ready`.
 2. Demo data from the app's own code or a seed its tests cover, repeatable, no personal data, current dates
@@ -124,3 +158,5 @@ Rules:
    the runner (violin: yes, nothing beyond the steps in its README's "Recording in a cloud session"). The
    runner itself needs no browser download there: it uses the machine's installed Playwright when the
    pinned one has no browser (`demo/runner/browser.mjs`).
+8. `node demo/runner/verify.mjs doctor` passes, and `start`, `read`, `screenshot`, `stop` work against the kit.
+   If checks need to read the app's state, the kit has `verify.probes` (section 5).
