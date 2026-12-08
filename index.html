@@ -2281,28 +2281,29 @@ function fixStep(t, stable) {
   if (!e) return renderFixNow(t);
   if (e.type !== "tick") fix.told = e.type === "rep"; // a try was just judged: the panel says so until the bow stops
   if (fix.phase === "done") logFix(fix);
-  if (e.type === "tick") return renderFixBreak(t);
+  if (e.type === "tick") { renderFixBreak(t); return renderFixNow(t); } // the card follows the last note out of the break too
   renderFix(t);
 }
 // The note to show on the big card and to read the needle against during a fix: a note that was just accepted
-// stays for as long as it still sounds (Fix.showing), so a note that isn't finished is never read against the next
+// stays for as long as it still sounds (Fix.showing), so a note that isn't finished is never read against the next.
+// From the first try until the panel is closed it is a note of the fix, in the break and when done too, so the
+// listening loop never puts a heard note's name over a fix note's fingering (#52).
 function fixNote() {
-  const s = fix ? Fix.showing(fix, smooth) : null;
-  return s ? s.it : null;
+  return fix ? Fix.showing(fix, smooth).it : null;
 }
 // Between the panel's own redraws: the card follows the note being played, and the line under the last result says
 // what to do now. After a try is judged the app waits for the bow to stop; it says that the try is counted, and it
 // says so when the player plays on without stopping (after 0.2 s, so one stray frame doesn't flash it), since
 // nothing played before the quiet is a try.
 function renderFixNow(t) {
-  const f = fix, s = Fix.showing(f, smooth), cur = s ? s.it : f.steps[0], tg = f.target;
+  const f = fix, s = Fix.showing(f, smooth), cur = s.it, tg = f.target;
   if (f.card !== cur) {
     f.card = cur;
     $("#bigNote").innerHTML = noteHTML(cur.midi);
     $("#fing").innerHTML = `<div class="big">${cur.string} string · finger ${fingerLabel(cur)}</div><div>${cur.pos ? ord(cur.pos) + " position" : "open string"}</div>`;
   }
-  if (!(s && s.early)) f.earlyAt = null; else if (f.earlyAt == null) f.earlyAt = t;
-  const el = $("#fxDo"), now = !s ? "" : f.phase === "quiet" ? (f.earlyAt != null && t - f.earlyAt >= 200 ? "early" : "stop") : `play${f.step}`;
+  if (!s.early) f.earlyAt = null; else if (f.earlyAt == null) f.earlyAt = t;
+  const el = $("#fxDo"), now = f.phase !== "quiet" && f.phase !== "play" ? "" : f.phase === "quiet" ? (f.earlyAt != null && t - f.earlyAt >= 200 ? "early" : "stop") : `play${f.step}`;
   if (!el || f.now === now) return;
   f.now = now;
   el.innerHTML = now === "early" ? `<b>Not listening yet.</b> Stop the bow for a moment, then play the next try.`

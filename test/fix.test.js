@@ -196,7 +196,21 @@ check("screen, one note: the target while playing", same(shows(f, null), [Fs4, f
 play(f, [note(66, 2, 400)]);
 check("screen, one note: still the target after it is judged, held or not", f.phase === "quiet" && same(shows(f, 66.02), [Fs4, true]) && same(shows(f, null), [Fs4, false]));
 play(f, [rest(400), ...reps(66, [1, 1])], 400);
-check("screen: nothing during a break or when done", f.phase === "break" && F.showing(f, 66) === null);
+// In a break and when done the screen is still on a note of the fix (#52): the card's name and its fingering are
+// one note's, whatever is heard
+check("screen, one note, in a break: the target, held or not, whatever is heard", f.phase === "break" && same(shows(f, 66), [Fs4, true]) && same(shows(f, null), [Fs4, false]) && same(shows(f, 69), [Fs4, false]));
+f = F.start({ kind: "progression", target: Fs4, from: E4, tol: 15 });
+r = play(f, [...[1, 2].flatMap((c) => [note(64, 0), note(66, c), rest()]), note(64, 0), note(66, 1, 400)]);
+check("screen, in a break: the target while it still sounds", f.phase === "break" && same(shows(f, 66.02), [Fs4, true]) && same(shows(f, 66.4), [Fs4, true]));
+check("screen, in a break: then the first note of the next try, whatever is heard", same(shows(f, null), [E4, false]) && same(shows(f, 64), [E4, false]) && same(shows(f, 69), [E4, false]));
+check("screen, in a break: playing is never 'playing on' (the panel already says to rest)", early(f, 64) === false && early(f, 69) === false && early(f, null) === false);
+r = play(f, [note(66, 0, 3000), rest(8000)], r.t);
+check("screen, in a break: nothing played in it is counted", f.reps.length === 3 && f.sets === 1 && f.phase === "play");
+r = play(f, [...[1, 2].flatMap((c) => [note(64, 0), note(66, c), rest()]), note(64, 0), note(66, 1, 400)], r.t);
+check("screen, when done: the target, held or not, whatever is heard", f.phase === "done" && same(shows(f, 66.02), [Fs4, true]) && same(shows(f, null), [Fs4, false]) && same(shows(f, 64), [Fs4, false]) && same(shows(f, 69), [Fs4, false]) && early(f, 64) === false);
+f = F.start({ kind: "progression", target: G4, from: Fs4, tol: 15 });
+play(f, [...[1, 2].flatMap((c) => [note(66, 0), note(67, c), rest()]), note(66, 0), note(67, 1, 400)]);
+check("screen, a semitone apart, in a break: the held target is the target, the first note once it is nearer", f.phase === "break" && same(shows(f, 67.02), [G4, true]) && same(shows(f, 66.58), [G4, true]) && same(shows(f, 66.45), [Fs4, false]));
 
 // ---------- The fix log ----------
 const NOW = new Date(2026, 10, 21, 18, 0).getTime(), DAY = 86400000;

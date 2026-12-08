@@ -6,7 +6,8 @@
 // Free practice; that a finger that lands off and slides in is a miss (#44's touchdown rule); the setting for
 // how many clean tries in a row fill a set (3 unless changed in the Fix panel); and that the screen stays on a
 // note that was accepted for as long as it is still sounding, says when a try is counted, and says when playing
-// on without a stop is not being listened to.
+// on without a stop is not being listened to; and that in the break and when done the card's note name and the
+// fingering under it are one note's (#52).
 //
 // Without --url it serves this checkout. With --url (e.g. a preview) it tests that app instead; the history is
 // put into this test browser's own storage before the page loads, so nothing is loaded on the server.
@@ -286,6 +287,50 @@ try {
     check("13. playing on without a stop: the panel says it is not listening yet", playedOn.length >= 30 && said.length >= playedOn.length * 0.7, [playedOn.length, said.length, playedOn[0] && playedOn[0].line]);
     check("13. playing on without a stop: those tries still don't count (the quiet gap is unchanged)", playedOn.every((x) => x.reps === 1) && seen.map((s) => `${s.phase} ${s.reps}`).filter((x, i, a) => a.indexOf(x) === i).join() === "play 0,quiet 1,play 1,quiet 2", seen.map((s) => [s.phase, s.reps]));
     check("13. after a stop the next try counts", seen.at(-1).reps === 2 && seen.every((s) => s.misses === 0) && !scr.filter((x) => x.phase === "play").some((x) => /Not listening yet/.test(x.line)), seen.at(-1));
+    await ctx.close();
+  }
+
+  // ---------- In the break and when done, the card's name and its fingering are one note's (#52) ----------
+  // The last note of each set is held into the break (and into "Done for now"), and a note that is not part of the
+  // fix is played in the break and after the fix is done. The card used to keep the first note's fingering and
+  // take the name of whatever was heard: "F♯" over "D string · finger 1".
+  {
+    const STRAY = T.midi + 3, rep = (cents, sec = 0.8) => [{ midi: FROM.midi, cents: 0, sec: 0.7 }, { midi: T.midi, cents, sec }];
+    const passage = [...rep(2), { rest: 0.6 }, ...rep(3), { rest: 0.6 }, ...rep(-1, 2.5), { rest: 1.5 }, { midi: STRAY, cents: 0, sec: 1.5 }, { rest: 5.6 },
+      ...rep(1), { rest: 0.6 }, ...rep(2), { rest: 0.6 }, ...rep(0, 2.5), { rest: 1 }, { midi: STRAY, cents: 0, sec: 1.5 }, { rest: 1 }];
+    const file = path.join(tmp, "card.wav");
+    writeWav(file, renderGlides(passage, { leadIn: 1.2, tail: 30 }));
+    ({ ctx, page } = await open(browser, file));
+    await page.click("#fixMoveBtn");
+    await page.waitForFunction(() => fix !== null, null, { timeout: 10000 });
+    // Every frame of a break and of "done": the card's name, the fingering line under it, and what is heard
+    await page.evaluate(() => {
+      window.__card = [];
+      const tick = () => {
+        if (fix && (fix.phase === "break" || fix.phase === "done"))
+          window.__card.push({ phase: fix.phase, hears: smooth === null ? null : Math.abs(smooth - Math.round(smooth)) <= 0.3 ? Math.round(smooth) : "between", card: $("#bigNote").innerText.replace(/\s+/g, ""), fing: ($("#fing .big") || {}).innerText || "", dir: $("#dir").innerText });
+        requestAnimationFrame(tick);
+      };
+      requestAnimationFrame(tick);
+    });
+    seen = await follow(page);
+    await page.waitForFunction((m) => fix && fix.phase === "done" && window.__card.some((x) => x.phase === "done" && x.hears === m) && smooth === null, STRAY, { timeout: 15000 }).catch(() => {});
+    await page.waitForTimeout(400);
+    const { rows, notes } = await page.evaluate(() => ({ rows: window.__card, notes: fix.steps.map((it) => ({ midi: it.midi, name: noteName(it.midi), fing: `${it.string} string · finger ${fingerLabel(it)}` })) }));
+    const [first, target] = notes, is = (x, note) => x.card === note.name && x.fing === note.fing;
+    const say = (a) => a.length ? `${a.length} frames, e.g. card "${a[0].card}" over "${a[0].fing}" while hearing ${a[0].hears} (${a[0].phase})` : "none";
+    const brk = rows.filter((x) => x.phase === "break"), done = rows.filter((x) => x.phase === "done");
+    const part = (list) => ({ held: list.filter((x) => x.hears === target.midi), silent: list.filter((x) => x.hears === null), stray: list.filter((x) => x.hears === STRAY) });
+    const B = part(brk), D = part(done);
+    log(`${first.name} (${first.fing}) → ${target.name} (${target.fing}); break: ${B.held.length} frames with ${target.name} still sounding, ${B.silent.length} silent, ${B.stray.length} with another note; done: ${D.held.length}, ${D.silent.length}, ${D.stray.length}`);
+    check("14. the fix ran: a break after set 1, done after set 2, six clean, no miss", seen.some((s) => s.phase === "break" && s.why === "set") && seen.at(-1).phase === "done" && seen.at(-1).reps === 6 && seen.every((s) => s.misses === 0), seen.at(-1));
+    check("14. the two notes have different fingerings, and each part of the break and of done was seen", first.fing !== target.fing && [B.held, B.silent, B.stray, D.held, D.silent, D.stray].every((a) => a.length >= 20), [first, target, [B.held, B.silent, B.stray, D.held, D.silent, D.stray].map((a) => a.length)]);
+    const split = rows.filter((x) => !is(x, first) && !is(x, target));
+    check("14. in the break and when done, the card's name and the fingering under it are always one note's", rows.length > 0 && !split.length, say(split));
+    check(`14. break: while ${target.name} still sounds the card is ${target.name} with its own fingering`, B.held.length > 0 && B.held.every((x) => is(x, target)), say(B.held.filter((x) => !is(x, target))));
+    check(`14. break: once it stops, the card is the next try's first note, ${first.name}, with its fingering`, B.silent.length > 0 && B.silent.every((x) => is(x, first)), say(B.silent.filter((x) => !is(x, first))));
+    check("14. break: another note played in it doesn't take the card; the tuner says what it hears", B.stray.length > 0 && B.stray.every((x) => is(x, first) && /^Hearing /.test(x.dir)), say(B.stray.filter((x) => !is(x, first) || !/^Hearing /.test(x.dir))));
+    check(`14. done: the card is ${target.name} with its own fingering, while it sounds, in silence and over another note`, done.length > 0 && done.filter((x) => x.hears !== "between").every((x) => is(x, target)), say(done.filter((x) => !is(x, target))));
     await ctx.close();
   }
 
