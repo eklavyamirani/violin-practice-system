@@ -1,0 +1,1 @@
+{"ok":true,"command":"eval","session":"proof","t":37.51,"value":{"kind":"progression","phase":"done","step":0,"showing":null,"cleanInARow":2,"sets":2,"count":0,"tries":5,"clean":5,"misses":0,"breakWhy":"set","reps":[{"c":2,"ok":true},{"c":2,"ok":true},{"c":2,"ok":true},{"c":2,"ok":true},{"c":2,"ok":true}]}}
