@@ -9,8 +9,8 @@ import * as mic from "./fake-mic.mjs";
 
 const WALK = SECTIONS.find((s) => s.key === "walkthrough").seconds;
 
-// Captions and tap rings drawn into the page, so they are part of the recording
-const OVERLAY = () => {
+// Captions and tap rings drawn into the page, so they are part of the recording (verify.mjs uses them too)
+export const OVERLAY = () => {
   const css = `#__demoCap{position:fixed;left:10px;right:10px;bottom:14px;z-index:2147483647;background:rgba(29,26,23,.94);color:#fff;
     font:600 15px/1.35 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif;padding:10px 13px;border-radius:12px;box-shadow:0 4px 18px rgba(0,0,0,.25);
     transition:opacity .25s;pointer-events:none}

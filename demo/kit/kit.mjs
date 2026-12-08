@@ -1,6 +1,7 @@
 // The violin app's demo kit: what the generic runner (demo/runner) needs from this app.
 // The contract is demo/CONTRACT.md.
 import { start } from "./serve.mjs";
+import verify from "./verify.mjs";
 
 export default {
   app: "violin",
@@ -10,4 +11,6 @@ export default {
   start: ({ browser } = {}) => start({ browser }),
   /** The app is loaded and has read the fixture. */
   ready: (page) => page.waitForFunction(() => typeof DB === "object" && typeof renderAll === "function" && DB.xp > 0),
+  /** For the verification tool: scripted playing from a line of notes, and named probes of the app's state. */
+  verify,
 };
