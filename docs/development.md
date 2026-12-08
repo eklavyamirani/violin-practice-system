@@ -19,6 +19,7 @@ Then open http://localhost:8765 and allow microphone access. Chrome and Safari b
 - `node test/practicelog.test.js` checks the practice log: storage limits, backfill, ranges and sessions, patterns, and before/after for imported drills.
 - `node test/plan.test.js` checks practice plan import (keys, strings, parts, errors), the session rotation, the calendar and the streak.
 - `node test/sync.test.js` checks the sync merge (both devices' progress kept, settings per device).
+- `node test/fix.test.js` checks the Watch line rule and Fix mode: sets, breaks, misses, the quiet gap, the progression, tolerance per medal level, repetitions judged from the touchdown (a slid landing is a miss; after a shift, where it settles), the clean-tries setting (its range, and changing it during a fix), which note the screen shows (`Fix.showing`: an accepted note stays while it still sounds; playing on before the quiet is flagged) and the fix log. `node demo/test/fix-mode.mjs` runs it end to end with scripted audio, including a finger that slides in, the setting changed from the Fix panel, notes held long after they were accepted (a whole tone and a semitone apart) and playing on without a stop. `node demo/test/fix-held.mjs` plays a progression seven ways (held, slurred, without stopping) and checks that none is counted as a miss; it records what was tried after the owner's report of 2026-11-22 and is not a reproduction of a logged miss. Both take `--url <base URL>` to test another build.
 - `node test/scales.test.js` checks scale spelling and generated fingerings for every key and scale type across a range of string and position choices.
 - `node test/ear.test.js` checks the Ear tab: the stages' notes, questions (never the reference note, about a quarter in tune, weighted towards misses), grading, the cents ladder and medals; which notes go on which strings, which-string questions from partial recordings, and their medals.
 - `node test/landing.test.js` checks where a note touched down, slides into it, corrections while it's held, and Place mode tries, on synthetic pitch tracks.
@@ -32,6 +33,7 @@ Then open http://localhost:8765 and allow microphone access. Chrome and Safari b
 - `index.html`: the app (UI, drills, scoring, progress)
 - `piece.js`: Piece tab analysis (note splitting, intonation, metronome and free timing, reports)
 - `practicelog.js`: the 90-day practice log and its export for Claude (patterns, progress, before/after for imported drills)
+- `fix.js`: the Watch line (which note in a drill keeps landing off) and Fix this note / Fix this progression (sets, breaks, the fix log); repetitions are judged with `landing.js`
 - `plan.js`: practice plan format (documentation, validation), session rotation, calendar, streak and report days
 - `drills.js`: custom drill format (documentation, validation, import/export)
 - `curriculum.js`: Path mode (skill graph, drills per skill and direction, run metrics and pass criteria, tempo, mastery and review, what to practise next)
