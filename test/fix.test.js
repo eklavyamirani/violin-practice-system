@@ -98,6 +98,41 @@ check("two misses, a clean one, two misses: no break", (() => {
   return g.phase !== "break" && g.missRun === 2;
 })());
 
+// How many clean in a row fill a set is the player's setting: 3 unless they change it, from 1 to 10
+check("the default is 3 clean in a row", F.SET === 3 && F.start({ kind: "note", target: Fs4, tol: 15 }).set === 3);
+check("setting: whole numbers from 1 to 10, anything else is 3",
+  [[1, 1], [2, 2], [10, 10], [0, 1], [-4, 1], [11, 10], [99, 10], [2.6, 3], ["5", 5], [null, 3], [undefined, 3], ["", 3], ["x", 3], [NaN, 3]].every(([v, want]) => F.setSize(v) === want),
+  [0, 11, 2.6, "5", null, "x"].map(F.setSize));
+f = F.start({ kind: "note", target: Fs4, tol: 15, set: 2 });
+r = play(f, reps(66, [1, 2]));
+check("set to 2: two clean in a row fill set 1, then the break", f.set === 2 && f.sets === 1 && f.phase === "break" && f.breakWhy === "set" && f.reps.length === 2, f);
+r = play(f, [rest(10500), ...reps(66, [0, 30, 1, 2])], r.t);
+check("set to 2: a miss still empties the set; two more clean and it is done", f.phase === "done" && F.clean(f) === 5 && F.misses(f) === 1, { phase: f.phase, reps: f.reps });
+f = F.start({ kind: "note", target: Fs4, tol: 15, set: 5 });
+r = play(f, reps(66, [1, 2, 3, 4]));
+check("set to 5: four clean are not a set", f.sets === 0 && f.count === 4 && f.phase === "play");
+r = play(f, reps(66, [20, 1, 1, 1, 1, 1]), r.t);
+check("set to 5: a miss empties it, five in a row fill it", f.sets === 1 && f.phase === "break" && F.clean(f) === 9, f.reps);
+f = F.start({ kind: "note", target: Fs4, tol: 15, set: 1 });
+r = play(f, [...reps(66, [1]), rest(10500), ...reps(66, [1])]);
+check("set to 1: one clean, the break, one more: done", f.phase === "done" && f.reps.length === 2, f);
+f = F.start({ kind: "note", target: Fs4, tol: 15, set: 3 });
+r = play(f, [...reps(66, [30, 28, 33])]);
+check("three misses in a row still give a break whatever the setting", f.phase === "break" && f.breakWhy === "misses" && F.MISS_BREAK === 3);
+// Changed during a fix: what was played is kept, but only a repetition fills a set
+f = F.start({ kind: "note", target: Fs4, tol: 15 });
+r = play(f, reps(66, [1, 2]));
+check("changed from 3 to 5 with two clean: the two are kept", F.resize(f, 5) === 5 && f.set === 5 && f.count === 2 && f.sets === 0 && f.phase === "play");
+check("changed down to 2 with two clean: one more is still needed", F.resize(f, 2) === 2 && f.count === 1 && f.sets === 0 && f.phase === "play", f);
+r = play(f, reps(66, [1]), r.t);
+check("...and that one fills the set", f.sets === 1 && f.phase === "break", f);
+check("changed during the break: the break goes on, finished sets stay", F.resize(f, 4) === 4 && f.phase === "break" && f.sets === 1 && f.count === 0);
+r = play(f, [rest(10500), ...reps(66, [0, 0, 0])], r.t);
+check("set 2 then needs the new number", f.phase === "play" && f.count === 3 && !F.done(f));
+r = play(f, reps(66, [0]), r.t);
+check("...and is done on it", f.phase === "done" && F.done(f));
+check("out of range while changing is held at the ends", F.resize(F.start({ kind: "note", target: Fs4, tol: 15 }), 0) === 1 && F.resize(F.start({ kind: "note", target: Fs4, tol: 15 }), 42) === 10);
+
 // Wrong notes
 f = F.start({ kind: "note", target: Fs4, tol: 25 });
 r = play(f, [note(65, 0, 400), note(66, 0, 600), rest()]);
@@ -130,6 +165,7 @@ play(f, [note(64, 0), note(65, 0, 400), note(66, 0), rest(), ...[3, 1, 2, 0, 0, 
 let rec = F.record(f, NOW, name);
 check("record: every repetition's cents, the wrong note named", JSON.stringify(rec.reps.map((x) => x.c)) === "[0,3,1,2]" && rec.reps[0].wrong === "F4" && rec.reps[0].ok === false, rec.reps);
 check("record: what, where and how it went", rec.t === NOW && rec.key === "F#4D" && rec.note === "F#4" && rec.from === "E4" && rec.kind === "progression" && rec.tol === 15 && rec.watchAvg === 12 && rec.clean === 3 && rec.misses === 1 && rec.done === false, rec);
+check("record: the set size it was played with", rec.set === 3 && F.record((() => { const g = F.start({ kind: "note", target: Fs4, tol: 15, set: 4 }); play(g, reps(66, [0])); return g; })(), NOW, name).set === 4, rec.set);
 check("record: nothing played, nothing logged", F.record(F.start({ kind: "note", target: Fs4, tol: 15 }), NOW) === null);
 
 const done = { t: NOW - 3600000, key: "F#4D", done: true }, stopped = { t: NOW - 1800000, key: "F#4D", done: false };

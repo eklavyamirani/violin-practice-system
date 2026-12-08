@@ -3,7 +3,8 @@
 // scripted violin-like audio fed to the page as its microphone. Checks the acceptance criteria of proposal #27
 // (miss, set reset, break, nothing scored in the break, three-miss break, done, the progression, what ends a
 // fix, and that fix repetitions leave the note history, XP, medals, path and practice log alone), in Path and in
-// Free practice; and that a finger that lands off and slides in is a miss (#44's touchdown rule).
+// Free practice; that a finger that lands off and slides in is a miss (#44's touchdown rule); and the setting for
+// how many clean tries in a row fill a set (3 unless changed in the Fix panel).
 //
 // Without --url it serves this checkout. With --url (e.g. a preview) it tests that app instead; the history is
 // put into this test browser's own storage before the page loads, so nothing is loaded on the server.
@@ -171,6 +172,40 @@ try {
   await page.click("#fixStop");
   const slog = await page.evaluate(() => DB.fixes[0].reps);
   check("11. the log keeps where it landed and the slide", slog[0].c === sl.reps[0].c && slog[0].s === sl.reps[0].s && !slog[0].ok, slog);
+  await ctx.close();
+
+  // ---------- The setting: how many clean tries in a row fill a set ----------
+  ({ ctx, page } = await open(browser, fixWav("setting", T, { reps: [2, 1, 3, -2], breakAfter: 2, leadIn: 3 })));
+  await page.click("#fixNoteBtn");
+  await page.waitForFunction(() => fix !== null, null, { timeout: 10000 });
+  const setUi = () => page.evaluate(() => ({ set: fix && fix.set, saved: JSON.parse(localStorage.getItem(STORE_KEY)).settings.fixSet, shown: ($("#fixSetVal") || {}).innerText,
+    dots: [...document.querySelectorAll("#fixPanel .fxsets > span")].map((x) => x.querySelectorAll(".on, .off").length), why: ($("#fixPanel .fxwhy") || {}).innerText,
+    minus: ($('#fixPanel [data-fixset="-1"]') || {}).disabled, plus: ($('#fixPanel [data-fixset="1"]') || {}).disabled }));
+  let su = await setUi();
+  check("12. the default is 3 clean tries in a row, shown in the Fix panel", su.set === 3 && su.shown === "3" && su.dots.join() === "3,3" && /^3 clean in a row/.test(su.why), su);
+  await page.click('#fixPanel [data-fixset="-1"]');
+  su = await setUi();
+  check("12. − makes it 2: the panel, the running fix and the saved setting follow", su.set === 2 && su.saved === 2 && su.shown === "2" && su.dots.join() === "2,2" && /^2 clean in a row.*her number is 3/.test(su.why), su);
+  seen = await follow(page);
+  log(`set to 2: ${seen.map((s) => `${s.phase}${s.phase === "break" ? `(${s.why})` : ""} ${s.sets}/${s.count} reps ${s.reps}`).filter((x, i, a) => a.indexOf(x) === i).join(" → ")}`);
+  check("12. two clean fill set 1 (a break), two more and the fix is done", seen.some((s) => s.phase === "break" && s.why === "set" && s.sets === 1 && s.reps === 2) && seen.at(-1).phase === "done" && seen.at(-1).reps === 4, seen.map((s) => [s.phase, s.sets, s.reps]));
+  await page.click("#fixStop");
+  const srec = await page.evaluate(() => ({ set: DB.fixes[0].set, done: DB.fixes[0].done, log: practiceLog().fixes.at(-1).cleanInARow }));
+  check("12. the fix log and the practice log say it was sets of 2", srec.set === 2 && srec.done && srec.log === 2, srec);
+  await page.reload();
+  await kit.ready(page);
+  await page.evaluate((x) => selectEx(x), PATH_DRILL);
+  await page.click("#fixNoteBtn");
+  await page.waitForFunction(() => fix !== null, null, { timeout: 10000 });
+  su = await setUi();
+  check("12. the setting is kept after a reload", su.set === 2 && su.shown === "2" && su.dots.join() === "2,2", su);
+  const press = (d) => page.evaluate((d) => { for (let i = 0; i < 12; i++) { const b = $(`#fixPanel [data-fixset="${d}"]`); if (!b.disabled) b.click(); } }, d);
+  await press(1);
+  su = await setUi();
+  check("12. + stops at 10", su.set === 10 && su.saved === 10 && su.plus === true && su.dots.join() === "10,10", su);
+  await press(-1);
+  su = await setUi();
+  check("12. − stops at 1", su.set === 1 && su.saved === 1 && su.minus === true && su.dots.join() === "1,1", su);
   await ctx.close();
 
   // ---------- Fix this progression (criterion 5) ----------

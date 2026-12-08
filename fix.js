@@ -1,7 +1,8 @@
 // Watch line and Fix mode. Before a run, the Watch line names the note in the selected drill that has been
 // landing off on the same side lately. From it, "Fix this note" and "Fix this progression" run Molly Gebrian's
 // microbreaks on that spot (Learn Faster, Perform Better, OUP 2024, Appendix A, ch. 4): three clean repetitions,
-// a 10-second break, three more; a repetition with an error starts the set over.
+// a 10-second break, three more; a repetition with an error starts the set over. Three is her number and the
+// default; the player can set how many clean repetitions in a row fill a set (SET_MIN to SET_MAX).
 // A repetition is clean like a Place mode try (landing.js): touched down within tolerance and not slid or
 // adjusted 15¢ or more after; after a shift, where it settles (a shift's own slide is expected).
 // Fix repetitions are logged in their own list (DB.fixes), never in the note history, so the Watch line keeps
@@ -46,17 +47,24 @@
   }
 
   // ---------- Fix mode ----------
-  const SET = 3, SETS = 2, BREAK_MS = 10000, QUIET_MS = 300, MISS_BREAK = 3;
+  const SET = 3, SET_MIN = 1, SET_MAX = 10, SETS = 2, BREAK_MS = 10000, QUIET_MS = 300, MISS_BREAK = 3;
   const CAPTURE = 60; // a pitch within this many cents of a note is that note (the app's drills use the same)
+
+  /** How many clean repetitions in a row fill a set: a whole number from SET_MIN to SET_MAX; anything else is SET (3). */
+  function setSize(n) {
+    const v = Math.round(Number(n));
+    return n === null || n === undefined || n === "" || !Number.isFinite(v) ? SET : Math.max(SET_MIN, Math.min(SET_MAX, v));
+  }
 
   /**
    * A new fix. kind: "note" | "progression"; target: the watched note; from: the approach note (progression);
    * tol: the cents a clean landing must be within (the drill's medal tolerance); avg: the Watch line's average;
- * t: when it starts (ms), the earliest a repetition's touchdown is looked for.
+   * t: when it starts (ms), the earliest a repetition's touchdown is looked for; set: clean repetitions in a row
+   * that fill a set (the player's setting; 3 when not given).
    */
-  function start({ kind, target, from = null, tol, avg = 0, t = null }) {
+  function start({ kind, target, from = null, tol, avg = 0, t = null, set = SET }) {
     const steps = kind === "progression" && from ? [from, target] : [target];
-    return { kind: steps.length > 1 ? "progression" : "note", steps, target, tol, avg,
+    return { kind: steps.length > 1 ? "progression" : "note", steps, target, tol, avg, set: setSize(set),
       phase: "play", step: 0, sets: 0, count: 0, missRun: 0, reps: [], wrong: null, quietSince: null,
       breakUntil: 0, breakWhy: null, last: null, playFrom: t, judging: false };
   }
@@ -72,7 +80,7 @@
     if (quiet) f.playFrom = t;
     if (ok) {
       f.missRun = 0;
-      if (++f.count >= SET) {
+      if (++f.count >= f.set) {
         f.sets++; f.count = 0;
         if (f.sets >= SETS) f.phase = "done";
         else { f.phase = "break"; f.breakUntil = t + BREAK_MS; f.breakWhy = "set"; }
@@ -137,6 +145,16 @@
     return null;
   }
 
+  /**
+   * The player changed the setting during a fix. Finished sets stay finished and the clean repetitions of the
+   * current set are kept, but a set is only ever filled by a repetition: at least one more clean one is needed.
+   */
+  function resize(f, n) {
+    f.set = setSize(n);
+    if (f.count >= f.set) f.count = f.set - 1;
+    return f.set;
+  }
+
   const clean = (f) => f.reps.filter((r) => r.ok).length;
   const misses = (f) => f.reps.length - clean(f);
   const done = (f) => f.sets >= SETS;
@@ -152,7 +170,7 @@
     const tg = f.target, from = f.steps.length > 1 ? f.steps[0] : null;
     return { t: now, key: tg.key, note: name(tg.midi), string: tg.string, finger: tg.finger, pos: tg.pos || null, kind: f.kind,
       ...(from ? { from: name(from.midi), fromString: from.string } : {}),
-      tol: f.tol, watchAvg: Math.round(f.avg), clean: clean(f), misses: misses(f), done: done(f),
+      tol: f.tol, set: f.set, watchAvg: Math.round(f.avg), clean: clean(f), misses: misses(f), done: done(f),
       reps: f.reps.map((r) => ({ c: r.c, ok: r.ok, ...(r.wrong !== undefined ? { wrong: name(r.wrong) } : {}), ...(r.s !== undefined ? { s: r.s } : {}) })) };
   }
   const add = (list, rec, now) => (rec ? prune([rec, ...(list || []).filter((r) => r.t !== rec.t)], now) : prune(list, now));
@@ -161,8 +179,8 @@
   /** Finished fixes of a note today, for the Watch line ("Fixed 2× today"). */
   const doneToday = (list, key, now) => (list || []).filter((r) => r.key === key && r.done && sameDay(r.t, now)).length;
 
-  const api = { WATCH_CENTS, WATCH_SIDE, WATCH_MIN, SET, SETS, BREAK_MS, QUIET_MS, MISS_BREAK, CAPTURE, KEEP, KEEP_DAYS,
-    watchOut, approach, start, step, clean, misses, done, record, add, prune, doneToday };
+  const api = { WATCH_CENTS, WATCH_SIDE, WATCH_MIN, SET, SET_MIN, SET_MAX, SETS, BREAK_MS, QUIET_MS, MISS_BREAK, CAPTURE, KEEP, KEEP_DAYS,
+    watchOut, approach, setSize, start, step, resize, clean, misses, done, record, add, prune, doneToday };
   if (typeof module !== "undefined" && module.exports) module.exports = api;
   else root.Fix = api;
 })(this);

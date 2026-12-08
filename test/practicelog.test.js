@@ -111,7 +111,7 @@ check("empty log", empty.overview.runs === 0 && empty.range.from === null && emp
 const fixes = [
   { t: t0 - 5 * 60000, key: "F#4D", note: "F#4", string: "D", finger: "2", pos: 1, kind: "note", tol: 15, watchAvg: 12, clean: 6, misses: 1, done: true,
     reps: [{ c: 22, ok: false }, { c: 3, ok: true }, { c: null, ok: false, wrong: "F4" }] },
-  { t: NOW - 3 * D, key: "F#4D", note: "F#4", string: "D", finger: "2", pos: 1, kind: "progression", from: "E4", tol: 15, watchAvg: 14, clean: 2, misses: 0, done: false, reps: [{ c: 1, ok: true }] },
+  { t: NOW - 3 * D, key: "F#4D", note: "F#4", string: "D", finger: "2", pos: 1, kind: "progression", from: "E4", tol: 15, set: 5, watchAvg: 14, clean: 2, misses: 0, done: false, reps: [{ c: 1, ok: true }] },
 ];
 const fr = L.build(tl, "session", { now: NOW, fixes });
 check("fixes in the session (just before its first run)", fr.fixes.length === 1 && fr.fixes[0].kind === "note" && fr.fixes[0].done, fr.fixes);
@@ -120,6 +120,7 @@ check("fixes don't count as runs", fr.overview.runs === 1);
 check("howToRead explains fixes when there are some", /fixes: Fix this note/.test(fr.howToRead) && !/fixes: Fix this note/.test(sr.howToRead));
 const fw = L.build(tl, "7", { now: NOW, fixes });
 check("fixes over 7 days, oldest first, with the approach note", fw.fixes.length === 2 && fw.fixes[0].from === "E4", fw.fixes);
+check("fixes say how many clean in a row a set took (3 for fixes logged before the setting)", fw.fixes[0].cleanInARow === 5 && fw.fixes[1].cleanInARow === 3 && /cleanInARow/.test(fw.howToRead), fw.fixes.map((x) => x.cleanInARow));
 check("no fixes: no section", L.build(tl, "7", { now: NOW }).fixes === undefined);
 
 // Output: valid JSON, leaf objects on one line
