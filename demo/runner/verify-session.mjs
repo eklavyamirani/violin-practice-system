@@ -34,6 +34,15 @@ const clips = new Map();      // scripted audio: id → { file, start, end, seco
 const actions = [];           // what was asked, for a recording's report
 let recording = null;         // { cap, startedMs, maxSeconds, timer, n }
 let counter = 0, caption = "", captionAt = "bottom";
+// The page must stay in the app (demo/VERIFY.md, "What it will not do"). These are the origins that are the app:
+// its own, and any the kit names as part of it (a stand-in sign-in service on another loopback port).
+const appOrigins = new Set();
+const originOf = (url) => { try { const u = new URL(url); return u.protocol === "blob:" ? new URL(u.pathname).origin : u.origin; } catch (e) { return null; } };
+const inApp = (url) => appOrigins.has(originOf(url));
+const LOOPBACK = ["localhost", "127.0.0.1", "[::1]"];
+// What still works when the page is somewhere else: finding out, and getting back
+const WORKS_OUTSIDE = new Set(["status", "console", "probes", "reset", "goto", "stop", "record stop", "audio stop", "clean"]);
+let leftFor = null;           // where the page had gone when it was taken off another site
 // The recorder's caption (record.mjs OVERLAY) lies over the bottom of the page; here it can lie over the top instead
 const showCaption = () => page.evaluate(([c, at]) => {
   if (!window.__demoCaption) return;
@@ -86,13 +95,13 @@ const HANDLERS = {
     const errs = messages.filter((x) => x.type === "pageerror").length;
     return { url: srv.url, page: page.url(), title, app: kit.app, minutesLeft: left, mic: liveMic ? (m || { open: false, opens: 0, playing: [], queued: [] }) : null,
       recording: recording ? { seconds: +((Date.now() - recording.startedMs) / 1000).toFixed(1), maxSeconds: recording.maxSeconds } : null, watches, pageErrors: errs,
-      consoleErrors: messages.filter((x) => x.type === "error").length,
-      say: `session "${opts.name}" (${kit.app}) on ${page.url()}; ${left} min left; microphone ${!liveMic ? "not scripted" : m && m.open ? `open${m.playing.length ? ", playing" : ""}` : `closed${m && m.queued.length ? ", audio queued" : ""}`}; ${recording ? "recording" : "not recording"}; ${errs} uncaught page error${errs === 1 ? "" : "s"}` };
+      consoleErrors: messages.filter((x) => x.type === "error").length, inApp: inApp(page.url()), blocked: messages.filter((x) => x.type === "blocked").length,
+      say: `session "${opts.name}" (${kit.app}) on ${page.url()}${inApp(page.url()) ? "" : " (NOT in the app: reset or goto <path>)"}; ${left} min left; microphone ${!liveMic ? "not scripted" : m && m.open ? `open${m.playing.length ? ", playing" : ""}` : `closed${m && m.queued.length ? ", audio queued" : ""}`}; ${recording ? "recording" : "not recording"}; ${errs} uncaught page error${errs === 1 ? "" : "s"}` };
   },
 
   async goto({ path: where }, o, { timeout }) {
     const url = new URL(where, srv.url);
-    if (url.origin !== new URL(srv.url).origin) throw new VerifyError("outside-app", `${url.origin} is not the app this session started (${new URL(srv.url).origin}).`,
+    if (!inApp(url.href)) throw new VerifyError("outside-app", `${url.origin} is not the app this session started (${new URL(srv.url).origin}).`,
       "This tool only drives the app it started from this checkout. Give a path, like /index.html?sim.");
     await page.goto(url.href, { timeout: timeout * 1000 });
     return { page: page.url(), say: `opened ${page.url()}` };
@@ -352,8 +361,18 @@ async function handle({ command, args = {}, options = {}, timeout }) {
   if (!spec || !fn) throw new VerifyError("usage", `The session does not know "${command}".`, `${TOOL} --help`);
   const seconds = timeout || spec.timeout || 10;
   const given = { ...args, ...options };
+  const blockedBefore = messages.filter((x) => x.type === "blocked").length;
   try {
+    if (!WORKS_OUTSIDE.has(command) && !inApp(page.url())) throw new VerifyError("outside-app",
+      `The page is not in the app: it is on ${page.url()}${leftFor ? `, after it was taken off ${leftFor}` : ""}. Nothing was done.`,
+      `${TOOL} reset loads the app with its sample data again; ${TOOL} goto <path> opens a page of the app and keeps its stored data. ${TOOL} console shows what was blocked.`);
     const result = await within(fn(args, options, { timeout: seconds }), seconds + 5, () => new VerifyError("timeout", `"${command}" did not finish in ${seconds + 5} s.`, `Look at the session: ${TOOL} status. If it is stuck: ${TOOL} stop, then start again.`));
+    // A navigation this subcommand set off and the session stopped is part of its result
+    if (!["status", "console"].includes(command)) {
+      await new Promise((r) => setTimeout(r, 30));
+      const blocked = messages.filter((x) => x.type === "blocked").slice(blockedBefore).map((x) => x.text);
+      if (blocked.length) { result.blocked = blocked; result.say = `${result.say}\nblocked: ${blocked.join("\nblocked: ")}`; }
+    }
     if (!["status", "probes", "console", "watch read"].includes(command)) log({ command, ...(Object.keys(given).length ? { args: given } : {}), result });
     return { ok: true, command, session: opts.name, t: t(), ...result };
   } catch (e) {
@@ -389,8 +408,37 @@ try {
   browser = await launch({ headless: !opts.headed, args: ["--force-device-scale-factor=2", ...mic.chromiumArgs("inject")] });
   srv = await kit.start({ browser });
   // Only ever an app on this machine: a kit that hands back another address (a preview, the public app) is refused
-  if (!["localhost", "127.0.0.1", "[::1]"].includes(new URL(srv.url).hostname)) throw new Error(`The kit started the app at ${srv.url}, which is not this machine. This tool only drives an app running in this session (demo/VERIFY.md).`);
+  for (const [what, url] of [["the app", srv.url], ...(srv.origins || []).map((u) => ["a part of it (origins)", u])]) {
+    let host = null;
+    try { host = new URL(url).hostname; } catch (e) {}
+    if (!LOOPBACK.includes(host)) throw new Error(`The kit started ${what} at ${url}, which is not this machine. This tool only drives an app running in this session (demo/VERIFY.md).`);
+    appOrigins.add(originOf(url));
+  }
   context = await browser.newContext({ viewport, deviceScaleFactor: 2 });
+  const note = (type, text) => { messages.push({ ms: Date.now(), t: t(), type, text: short(text, 500) }); if (messages.length > 2000) messages.shift(); };
+  // The page stays in the app. A click on a link to another site, a script that sets location, a form posted
+  // elsewhere or a new tab would otherwise put the session on that site, and every later subcommand would drive
+  // it. So a navigation of a whole page to an address outside the app is stopped before any request is sent,
+  // and noted (console, type "blocked"). What the app itself fetches from other hosts (a font, an API, a frame
+  // inside its page) is left alone and noted once per host (type "external"): the app must behave as it does
+  // for a person, and the subcommands only ever act on the app's own page, never inside such a frame.
+  const external = new Set();
+  await context.route((url) => /^https?:$/.test(url.protocol) && !appOrigins.has(url.origin), async (route) => {
+    const req = route.request();
+    // (the first request of a new tab has no frame yet: Playwright throws, and it is a whole page all the same)
+    let owner = null, inner = false;
+    try { owner = req.frame().page(); inner = req.frame() !== owner.mainFrame(); } catch (e) {}
+    if (!req.isNavigationRequest() || inner) {
+      const o = new URL(req.url()).origin;
+      if (!external.has(o)) { external.add(o); note("external", `the app asked ${o} for something (first: ${req.method()} ${req.url()}); requests like it are let through`); }
+      return route.fallback();
+    }
+    const tab = owner !== page;
+    note("blocked", `${req.method()} ${req.url()}: ${tab ? "a new tab for" : "the page was sent to"} another site; stopped before any request, the session stays in the app`);
+    await route.abort("aborted").catch(() => {});
+  });
+  // A tab that was opened for another site is left empty by that; it is closed. (A window the app opens on itself stays.)
+  context.on("page", (p) => { if (p === page) return; setTimeout(() => { if (!p.isClosed() && !inApp(p.url())) p.close().catch(() => {}); }, 300); });
   if (opts.mic) liveMic = await mic.attachLive(context, { onEvent: (ev) => {
     if (ev.event === "started") clipFor(ev.id).start = ev.wall;
     if (ev.event === "ended") { const c = clipFor(ev.id); c.end = ev.wall; c.cut = !!ev.stopped; c.finish(); }
@@ -398,7 +446,15 @@ try {
   if (opts.steadyFrames) await mic.steadyFrames(context);
   await context.addInitScript(OVERLAY);
   page = await context.newPage();
-  const note = (type, text) => { messages.push({ ms: Date.now(), t: t(), type, text: short(text, 500) }); if (messages.length > 2000) messages.shift(); };
+  // A request can only be stopped at its first address. If the page still ends up outside the app (the app's own
+  // server redirected it there, or the browser put up an error page), it is taken off that page at once; the
+  // subcommands then say where it went and how to get back.
+  page.on("framenavigated", (f) => {
+    if (f !== page.mainFrame() || f.url() === "about:blank" || inApp(f.url())) { if (f === page.mainFrame() && inApp(f.url())) leftFor = null; return; }
+    leftFor = f.url();
+    note("blocked", `the page had left the app for ${f.url()} (a redirect by the app's server, or a browser error page); it was taken off it`);
+    page.goto("about:blank").catch(() => {});
+  });
   page.on("pageerror", (e) => note("pageerror", e.message));
   // (a failed request is kept with its address; the console's own "Failed to load resource" line has none)
   page.on("console", (m) => { if (!/^Failed to load resource/.test(m.text())) note(m.type(), m.text()); });

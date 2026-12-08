@@ -138,6 +138,11 @@ Rules:
   made from the app's own definitions, never a recording of a person.
 - **`start` must hand back an address on this machine.** The tool refuses a kit whose `url` is not loopback,
   so it can never be pointed at a preview or at the public app.
+- **The page stays in the app.** The tool stops the page from going to any address but the app's own origin
+  (`url`). A kit whose app spans more than one origin, such as a stand-in sign-in service on another port,
+  lists the others in what `start` resolves to: `{ url, origins: ["http://localhost:<port>/"], loadUrl, close }`.
+  Each must be on this machine too. What the app fetches from other hosts without leaving its page is not
+  affected.
 - **Slow starts.** The tool waits 90 seconds for `start` and `ready` (`start --timeout <seconds>` for more).
   A kit that builds something on its first start says so in its README.
 
