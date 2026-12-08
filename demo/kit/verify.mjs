@@ -26,8 +26,8 @@ const probes = {
       tries: fix.reps.length, clean: Fix.clean(fix), misses: Fix.misses(fix), breakWhy: fix.breakWhy || null, reps: fix.reps }`,
   },
   screen: {
-    about: "What the practice screen says now: the big note card, the tuner (cents and direction), the Fix panel's instruction, and the note the app hears.",
-    expr: `({ card: document.querySelector("#bigNote").innerText.replace(/\\s+/g, ""), cents: document.querySelector("#cents").innerText, tuner: document.querySelector("#dir").innerText,
+    about: "What the practice screen says now: the big note card and the fingering under it, the tuner (cents and direction), the Fix panel's instruction, and the note the app hears.",
+    expr: `({ card: document.querySelector("#bigNote").innerText.replace(/\\s+/g, ""), fingering: (document.querySelector("#fing .big") || {}).innerText || "", cents: document.querySelector("#cents").innerText, tuner: document.querySelector("#dir").innerText,
       line: (document.querySelector("#fxDo") || {}).innerText || "", hears: smooth === null ? null : noteName(Math.round(smooth)) })`,
   },
   hears: {

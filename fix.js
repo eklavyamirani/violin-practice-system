@@ -156,18 +156,22 @@
   }
 
   /**
-   * The note for the screen: the card, and what the tuner reads the pitch against. pitch: what is heard now (MIDI) or
-   * null. A note that has just been accepted stays there for as long as it still sounds: the first note of a
-   * progression until the player leaves it, the target until the bow stops. Only then does the screen move on, so
-   * a note that isn't finished is never shown against the next one. It changes nothing about what is scored.
-   * → { it, held, early }, or null in a break and when done. held: `it` was accepted and is still sounding.
-   * early: the player is already playing something else while the app still waits for the bow to stop (QUIET_MS),
-   * so what they play is not being listened to; the screen should say so.
+   * The note for the screen: the card with its fingering, and what the tuner reads the pitch against. pitch: what is
+   * heard now (MIDI) or null. A note that has just been accepted stays there for as long as it still sounds: the
+   * first note of a progression until the player leaves it, the target until the bow stops. Only then does the
+   * screen move on, so a note that isn't finished is never shown against the next one. In a break it is the same:
+   * the target while it still sounds, then the first note of the next try. When the fix is done it is the target.
+   * It is always a note of the fix, so the card's name and fingering can never belong to two different notes.
+   * It changes nothing about what is scored.
+   * → { it, held, early }. held: `it` was accepted and is still sounding. early: the player is already playing
+   * something else while the app still waits for the bow to stop (QUIET_MS), so what they play is not being
+   * listened to; the screen should say so. (Never in a break or when done: the panel already says to rest.)
    */
   function showing(f, pitch) {
-    if (f.phase === "break" || f.phase === "done") return null;
     const hears = (it, other) => pitch !== null && Math.abs(pitch - it.midi) * 100 <= CAPTURE && !(other && Math.abs(pitch - other.midi) < Math.abs(pitch - it.midi));
-    if (f.phase === "quiet") return hears(f.target, f.steps.length > 1 ? f.steps[0] : null) ? { it: f.target, held: true, early: false } : { it: f.steps[0], held: false, early: pitch !== null };
+    const first = f.steps.length > 1 ? f.steps[0] : null;
+    if (f.phase === "done") return { it: f.target, held: hears(f.target, first), early: false };
+    if (f.phase === "quiet" || f.phase === "break") return hears(f.target, first) ? { it: f.target, held: true, early: false } : { it: f.steps[0], held: false, early: f.phase === "quiet" && pitch !== null };
     const prev = f.steps[f.step - 1], cur = f.steps[f.step];
     return prev && hears(prev, cur) ? { it: prev, held: true, early: false } : { it: cur, held: false, early: false };
   }
