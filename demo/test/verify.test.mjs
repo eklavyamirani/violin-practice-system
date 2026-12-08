@@ -265,6 +265,10 @@ try {
     ok(["scroll", "#bottom", "--block", "end"]);
     assert.ok(ok(["eval", "window.scrollY"]).value > y0 + 300);
     ok(["scroll", "h1"]);
+    const at = ok(["scroll", "#bottom"]).scrollY;
+    assert.equal(ok(["scroll", "#bottom", "--offset", "100"]).scrollY, at - 100, "--offset leaves room above, for a bar that stays at the top");
+    assert.equal(v(["scroll", "h1", "--block", "sideways", "--json"]).code, 2);
+    ok(["scroll", "h1"]);
   });
   await t("scripted audio waits for the page to open the microphone, and the page hears it", () => {
     const a = ok(["audio", "play", "--notes", "440:1.2", "--lead-in", "0.2"]);
@@ -314,6 +318,11 @@ try {
     assert.ok(ok(["status"]).recording.seconds >= 0);
     ok(["caption", "Three more"]);
     assert.equal(ok(["read", "#__demoCap"]).text, "Three more");
+    const box = "(() => { const r = document.getElementById('__demoCap').getBoundingClientRect(); return [Math.round(r.top), Math.round(innerHeight - r.bottom)]; })()";
+    assert.equal(ok(["eval", box]).value[1], 14, "a caption lies over the bottom of the page");
+    assert.equal(ok(["caption", "Three more", "--at", "top"]).at, "top");
+    assert.equal(ok(["eval", box]).value[0], 10, "--at top puts it over the top");
+    assert.equal(v(["caption", "x", "--at", "left", "--json"]).code, 2);
     ok(["click", "#inc", "--times", "3"]);
     ok(["audio", "play", "--notes", "523:0.6", "--wait"]);
     ok(["caption", "--clear"]);
@@ -326,7 +335,8 @@ try {
     assert.ok(video.seconds > 1.5 && video.seconds < 25 && Math.abs(+info.format.duration - video.seconds) < 0.1); assert.ok(video.frames >= 3);
     const rep = JSON.parse(fs.readFileSync(path.join(tmp, "proof.json"), "utf8"));
     assert.equal(rep.video, "proof.mp4"); assert.equal(rep.app, "standin"); assert.match(rep.recorded, /^\d{4}-\d\d-\d\dT[\d:.]+Z$/);
-    assert.deepEqual(rep.actions.map((a) => a.command), ["caption", "read", "click", "audio play", "caption"]);
+    assert.deepEqual(rep.actions.map((a) => a.command), ["caption", "read", "eval", "caption", "eval", "caption", "click", "audio play", "caption"]);
+    assert.match(rep.actions[5].error, /--at is top or bottom/, "what was refused during the recording is in its report too");
     assert.ok(rep.actions.every((a, i) => a.at >= 0 && a.at <= rep.seconds && (i === 0 || a.at >= rep.actions[i - 1].at)));
     assert.equal(rep.audio.length, 1); assert.equal(rep.audio[0].notes[0].label, "523 Hz"); assert.deepEqual(rep.pageErrors, []);
   });

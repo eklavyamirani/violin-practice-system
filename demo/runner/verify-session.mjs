@@ -33,7 +33,14 @@ const messages = [];          // the page's console and errors: { t, type, text 
 const clips = new Map();      // scripted audio: id → { file, start, end, seconds, timeline } (times in ms since the epoch)
 const actions = [];           // what was asked, for a recording's report
 let recording = null;         // { cap, startedMs, maxSeconds, timer, n }
-let counter = 0, caption = "";
+let counter = 0, caption = "", captionAt = "bottom";
+// The recorder's caption (record.mjs OVERLAY) lies over the bottom of the page; here it can lie over the top instead
+const showCaption = () => page.evaluate(([c, at]) => {
+  if (!window.__demoCaption) return;
+  window.__demoCaption(c);
+  const el = document.getElementById("__demoCap");
+  if (el) { el.style.top = at === "top" ? "10px" : "auto"; el.style.bottom = at === "top" ? "auto" : "14px"; }
+}, [caption, captionAt]);
 
 // (the page reports a clip's start before `audio play` has its id, so either side may make the entry)
 function clipFor(id) {
@@ -147,8 +154,9 @@ const HANDLERS = {
   },
   async scroll({ selector }, o, { timeout }) {
     const { el } = await locate(selector, timeout);
-    await el.evaluate((e, block) => e.scrollIntoView({ block }), o.block || "start");
-    return { selector, say: `scrolled to ${selector}` };
+    if (o.block && !["start", "center", "end", "nearest"].includes(o.block)) throw new VerifyError("usage", `--block is start, center or end, not "${o.block}".`, `${TOOL} scroll --help`);
+    const scrollY = await el.evaluate((e, [block, offset]) => { e.scrollIntoView({ block }); if (offset) window.scrollBy(0, -offset); return Math.round(window.scrollY); }, [o.block || "start", o.offset || 0]);
+    return { selector, scrollY, say: `scrolled to ${selector}` };
   },
   async wait(a, o, { timeout }) {
     const given = ["for", "selector", "text", "ms"].filter((k) => o[k] !== undefined);
@@ -290,9 +298,11 @@ const HANDLERS = {
   },
   async caption({ text }, o) {
     if (!o.clear && !text) throw new VerifyError("usage", "caption needs a text, or --clear.", `${TOOL} caption --help`);
+    if (o.at && !["top", "bottom"].includes(o.at)) throw new VerifyError("usage", `--at is top or bottom, not "${o.at}".`, `${TOOL} caption --help`);
     caption = o.clear ? "" : text;
-    await page.evaluate((c) => window.__demoCaption && window.__demoCaption(c), caption);
-    return { caption, say: caption ? `caption: ${caption}` : "caption removed" };
+    captionAt = o.clear ? "bottom" : o.at || "bottom";
+    await showCaption();
+    return { caption, at: captionAt, say: caption ? `caption (${captionAt}): ${caption}` : "caption removed" };
   },
   async stop() { setTimeout(() => shutdown("stop"), 20); return { stopping: true, say: "stopping" }; },
 };
@@ -395,7 +405,7 @@ try {
   page.on("response", (r) => { if (r.status() >= 400) note("http", `${r.status()} ${r.request().method()} ${r.url()}`); });
   page.on("requestfailed", (r) => { if (!/ERR_ABORTED/.test((r.failure() || {}).errorText || "")) note("http", `failed ${r.method()} ${r.url()}: ${(r.failure() || {}).errorText || ""}`); });
   page.on("dialog", (d) => { note("dialog", `${d.type()}: ${d.message()} (accepted)`); d.accept().catch(() => {}); });
-  page.on("load", () => { if (caption) page.evaluate((c) => window.__demoCaption && window.__demoCaption(c), caption).catch(() => {}); });
+  page.on("load", () => { if (caption) showCaption().catch(() => {}); });
   await page.goto(srv.loadUrl(opts.query || ""));
   if (kit.ready) await kit.ready(page);
 

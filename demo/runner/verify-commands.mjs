@@ -131,9 +131,11 @@ export const COMMANDS = {
   scroll: {
     summary: "Scroll an element into view.",
     args: [{ name: "selector" }],
-    options: { block: { type: S, value: "where", about: "start (default), center or end of the screen." } },
-    out: "selector",
-    examples: ['scroll "#fixPanel" --block center'],
+    about: "A page with a bar that stays at the top hides what is scrolled under it: --offset leaves that many pixels above the element.",
+    options: { block: { type: S, value: "where", about: "start (default), center or end of the screen." },
+      offset: { type: N, value: "px", about: "Leave this many CSS pixels above the element (with --block start)." } },
+    out: "selector, scrollY",
+    examples: ['scroll "#fixPanel" --block center', 'scroll "#fixPanel" --offset 200'],
   },
   wait: {
     summary: "Wait for something on the page, or for a while.",
@@ -250,10 +252,11 @@ export const COMMANDS = {
   },
   caption: {
     summary: "Show a line of text over the page (it is in screenshots and recordings), or remove it.",
+    about: "The caption stays, also after a reload, until it is changed or cleared. It lies over the bottom of the page; --at top puts it over the top instead, when the bottom is what the recording is about.",
     args: [{ name: "text", optional: true }],
-    options: { clear: { type: B, about: "Remove the caption." } },
-    out: "caption",
-    examples: ['caption "Clean tries in a row: 3 → 2"', "caption --clear"],
+    options: { clear: { type: B, about: "Remove the caption." }, at: { type: S, value: "where", about: "bottom (default) or top of the page." } },
+    out: "caption, at",
+    examples: ['caption "Clean tries in a row: 3 → 2"', 'caption "The Watch line" --at top', "caption --clear"],
   },
 };
 export const NAMES = Object.keys(COMMANDS);
