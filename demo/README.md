@@ -86,6 +86,20 @@ A run takes about 1.5 to 2 minutes: about 45 s of recording, the rest is the fix
 first run of the day; later starts that day reuse it from `demo/.cache/`) and encoding. The kit needs
 nothing on the machine beyond Node and `npm --prefix demo ci` (Setup below).
 
+## Verification tool: drive the app and bring back proof (#46)
+
+The runner's parts are also separate subcommands, for a session that has to show a change working:
+
+```bash
+node demo/runner/verify.mjs doctor                       # is this machine set up?
+node demo/runner/verify.mjs start                        # the app with the made-up practice, in a headless page
+node demo/runner/verify.mjs read "#watchOut"             # ... click, type, eval, watch, audio play, screenshot, record
+node demo/runner/verify.mjs stop
+```
+
+`--help` lists the subcommands and each has its own. The design, a worked example and what the kit adds for it
+are in [VERIFY.md](VERIFY.md). It only drives the app it started from this checkout, never a preview.
+
 ## Setup (eklavyamirani/app-platform#79)
 
 `npm --prefix demo ci` installs everything the runner needs into `demo/node_modules`, pinned in
@@ -178,11 +192,14 @@ demo/
     assemble.mjs   ffmpeg: cards + walkthrough + narration → mp4, and the timing report
     publish.mjs    uploads the mp4 and a links file to Downloads (curl, token on stdin)
     media.mjs      finds ffmpeg/ffprobe
+    verify.mjs     the verification tool (VERIFY.md): its command, with verify-commands.mjs (the subcommands),
+                   verify-session.mjs (the background process that holds the page) and verify-video.mjs (recording)
   kit/           violin-specific (the demo kit; see CONTRACT.md)
     kit.mjs        what the runner imports
     serve.mjs      serves the app with the fixture loaded
     fixture/       synthetic progress, generated through the app's own code
-    audio/         violin-like scripted playing of the app's own drills
+    audio/         violin-like scripted playing of the app's own drills, and from a line of notes (notes.mjs)
+    verify.mjs     what the verification tool gets from this kit: named probes, audio from notes
     walkthroughs/  one script per proposal
   proposals/     proposal records
   test/          template and publish tests, the two-proposal structure check, the scripted-audio check, the Fix mode end-to-end check
@@ -217,4 +234,6 @@ DEMO_TEST_PLAYWRIGHTS=/usr/local/lib/node_modules/playwright node demo/test/brow
 node demo/test/scripted-audio.mjs 3       # the app hears the scripted audio the same way 3 times
 node demo/test/fix-mode.mjs               # Watch line and Fix mode end to end (--url <base> tests a preview instead)
 node demo/test/same-structure.mjs demo/out/*/*.demo.json   # after two demos: same sections and timing
+node demo/test/verify.test.mjs            # the verification tool, against a stand-in app it writes itself (about a minute)
+node demo/test/verify-violin.mjs          # violin through the verification tool: notation, probes, three Fix cases
 ```
