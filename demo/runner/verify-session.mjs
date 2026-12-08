@@ -182,8 +182,9 @@ const HANDLERS = {
     return { selector, text, visible, matches, say: `${text ?? ""}${visible ? "" : `${text ? "\n" : ""}(${selector} is on the page but not visible)`}` };
   },
   async eval({ expression: text }) {
+    const expr = expression(text);
     let value;
-    try { value = await page.evaluate(expression(text)); }
+    try { value = await page.evaluate(expr); }
     catch (e) { throw new VerifyError("page-threw", `The page threw: ${short(e.message.replace(/^page\.evaluate: /, "").split("\n")[0], 300)}`, `Check the expression; ${TOOL} probes lists what the kit can read by name.`); }
     return { value: value === undefined ? null : value, say: typeof value === "string" ? value : JSON.stringify(value === undefined ? null : value, null, 2) };
   },
@@ -192,7 +193,7 @@ const HANDLERS = {
     return { probes: list, say: list.length ? list.map((p) => `${p.name.padEnd(12)} ${p.about}`).join("\n") : "This kit defines no probes (kit.verify.probes)." };
   },
   async "watch start"({ expression: text }, o) {
-    const name = o.name || "watch";
+    const name = o.name || "watch", expr = expression(text), when = o.when ? expression(o.when) : null;
     try {
       await page.evaluate(({ name, expr, when }) => {
         const all = (window.__demoWatch = window.__demoWatch || {});
@@ -211,7 +212,7 @@ const HANDLERS = {
           requestAnimationFrame(tick);
         };
         requestAnimationFrame(tick);
-      }, { name, expr: expression(text), when: o.when ? expression(o.when) : null });
+      }, { name, expr, when });
     } catch (e) { throw new VerifyError("page-threw", `The expression does not parse: ${short(e.message.replace(/^page\.evaluate: /, "").split("\n")[0], 200)}`, "It must be one JavaScript expression, or @probe."); }
     return { name, say: `watching ${short(text, 60)} on every frame as "${name}"` };
   },
@@ -310,7 +311,7 @@ async function finishRecording(o) {
   clearTimeout(rec.timer);
   const cap = await rec.cap.stop();
   const file = outFile(o.out, "video", "mp4");
-  const heard = o["no-audio"] ? [] : [...clips.values()].filter((c) => c.start && c.file).map((c) => ({ file: c.file, start: c.start / 1000, end: c.end ? c.end / 1000 : null }));
+  const heard = o["no-audio"] ? [] : [...clips.values()].filter((c) => c.start && c.file).map((c) => ({ file: c.file, start: c.start / 1000, end: c.end ? c.end / 1000 : null, seconds: c.seconds }));
   let made;
   try { made = await encode({ capture: cap, clips: heard, out: file, workDir: opts.dir }); }
   catch (e) { throw new VerifyError("environment", `The video could not be made: ${e.message}`, `${TOOL} doctor checks ffmpeg. The captured frames are in ${rel(path.join(opts.dir, "frames"))}.`); }
@@ -377,6 +378,8 @@ try {
   // The device scale is forced so the screencast is captured at 2× and a phone-sized page is sharp (record.mjs)
   browser = await launch({ headless: !opts.headed, args: ["--force-device-scale-factor=2", ...mic.chromiumArgs("inject")] });
   srv = await kit.start({ browser });
+  // Only ever an app on this machine: a kit that hands back another address (a preview, the public app) is refused
+  if (!["localhost", "127.0.0.1", "[::1]"].includes(new URL(srv.url).hostname)) throw new Error(`The kit started the app at ${srv.url}, which is not this machine. This tool only drives an app running in this session (demo/VERIFY.md).`);
   context = await browser.newContext({ viewport, deviceScaleFactor: 2 });
   if (opts.mic) liveMic = await mic.attachLive(context, { onEvent: (ev) => {
     if (ev.event === "started") clipFor(ev.id).start = ev.wall;

@@ -53,7 +53,7 @@ const run = (args) => new Promise((yes, no) => {
 });
 
 /**
- * Make an mp4 from a capture. clips: [{ file, start, end }] are the audio clips to put on the sound track, with
+ * Make an mp4 from a capture. clips: [{ file, start, end, seconds }] are the audio clips to put on the sound track, with
  * times in seconds since the epoch (end: when the clip stopped, or null if it played to its end).
  * Resolves to { file, seconds, width, height, frames, bytes, audioClips }.
  */
@@ -68,7 +68,7 @@ export async function encode({ capture: cap, clips = [], out, workDir }) {
 
   // Each clip is cut to the part that was heard while recording and placed at its moment in the video
   const heard = clips.map((c) => ({ ...c, from: Math.max(0, cap.start - c.start), at: Math.max(0, c.start - cap.start), until: c.end == null ? null : c.end - c.start }))
-    .filter((c) => c.start < cap.end && (c.until == null || c.until > c.from));
+    .filter((c) => c.start < cap.end && (c.until == null || c.until > c.from) && (c.seconds == null || c.from < c.seconds - 0.01)); // (a clip that ended before the recording has nothing to add)
   const args = ["-f", "concat", "-safe", "0", "-i", list, ...heard.flatMap((c) => ["-i", c.file])];
   const filters = [`[0:v]fps=${FPS},scale='trunc(min(${MAX_WIDTH},iw)/2)*2':-2:flags=lanczos,format=yuv420p[v]`];
   heard.forEach((c, i) => filters.push(`[${i + 1}:a]atrim=start=${c.from.toFixed(3)}${c.until == null ? "" : `:end=${c.until.toFixed(3)}`},asetpts=PTS-STARTPTS,aresample=48000,adelay=${Math.round(c.at * 1000)}:all=1[a${i}]`));

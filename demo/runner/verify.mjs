@@ -16,8 +16,9 @@ import { COMMANDS, VerifyError, TOOL, parse, help, exitCode } from "./verify-com
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const DEMO = path.resolve(HERE, "..");
-const STATE = path.join(DEMO, ".cache", "verify");   // sessions' working files
-const OUT = path.join(DEMO, "out", "verify");        // screenshots and videos
+// Sessions' working files, and their screenshots and videos. VERIFY_HOME moves both (the tool's own tests use it)
+const STATE = process.env.VERIFY_HOME ? path.join(path.resolve(process.env.VERIFY_HOME), "state") : path.join(DEMO, ".cache", "verify");
+const OUT = process.env.VERIFY_HOME ? path.join(path.resolve(process.env.VERIFY_HOME), "out") : path.join(DEMO, "out", "verify");
 const rel = (f) => path.relative(process.cwd(), f) || ".";
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const alive = (pid) => { try { process.kill(pid, 0); return true; } catch (e) { return e.code === "EPERM"; } };
@@ -60,7 +61,7 @@ async function start(name, o, timeout) {
   await loadKit(kitDir);
   let viewport = null;
   if (o.viewport) { const m = /^(\d{2,4})x(\d{2,4})$/i.exec(o.viewport); if (!m) throw new VerifyError("usage", `--viewport needs WIDTHxHEIGHT, got "${o.viewport}".`, "For example --viewport 390x693."); viewport = { width: +m[1], height: +m[2] }; }
-  const maxMinutes = Math.min(120, Math.max(1, o["max-minutes"] ?? 20));
+  const maxMinutes = Math.min(120, Math.max(0.05, o["max-minutes"] ?? 20));
   const dir = path.join(STATE, name), logFile = path.join(dir, "session.log");
   fs.mkdirSync(dir, { recursive: true });
   fs.rmSync(path.join(dir, "session.json"), { force: true });

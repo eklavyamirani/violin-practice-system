@@ -279,7 +279,7 @@ export function parse(argv) {
       return { name: about || null, help: true, args: {}, options: {}, global: { json: rest.includes("--json") } };
     }
     const near = NAMES.filter((n) => n.split(" ")[0] === head[0]);
-    throw new VerifyError("usage", `There is no subcommand "${head.slice(0, 2).join(" ")}".`,
+    throw new VerifyError("usage", `There is no subcommand "${head.slice(0, near.length ? 2 : 1).join(" ")}".`,
       near.length ? `Did you mean: ${near.join(", ")}? Run ${TOOL} --help for the list.` : `Run ${TOOL} --help for the list.`);
   }
   const spec = COMMANDS[name];
