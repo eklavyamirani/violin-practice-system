@@ -157,6 +157,47 @@ r = play(f, [note(66, 0), rest()], r.t);
 check("progression: the target without the approach doesn't count", repsOf(r).length === 0);
 check("no approach note given: a plain note fix", F.start({ kind: "progression", target: Fs4, from: null, tol: 15 }).kind === "note");
 
+// ---------- What the screen shows (the card, and what the tuner reads against) ----------
+// A note that was accepted stays for as long as it still sounds; nothing here changes what is scored.
+const shows = (g, pitch) => { const s = F.showing(g, pitch); return s && [s.it, s.held]; };
+const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
+f = F.start({ kind: "progression", target: Fs4, from: E4, tol: 15 });
+check("screen: before anything is played, the first note", same(shows(f, null), [E4, false]) && same(shows(f, 64.03), [E4, false]));
+r = play(f, [note(64, 3, 400)]);
+check("screen: the first note is accepted after 0.22 s...", f.step === 1 && r.ev[0].type === "approach");
+check("screen: ...and stays while it still sounds", same(shows(f, 64.03), [E4, true]));
+check("screen: the target once the player leaves the first note, or stops", same(shows(f, 66.02), [Fs4, false]) && same(shows(f, null), [Fs4, false]) && same(shows(f, 65.1), [Fs4, false]));
+r = play(f, [note(66, 2, 400)], r.t);
+check("screen: the target is judged while it is still held...", f.phase === "quiet" && repsOf(r)[0].ok);
+check("screen: ...and stays until the bow stops", same(shows(f, 66.02), [Fs4, true]) && same(shows(f, 66.4), [Fs4, true]));
+check("screen: the first note again once the target has stopped", same(shows(f, null), [E4, false]) && same(shows(f, 64), [E4, false]));
+// Playing on before the bow has stopped is not listened to: the screen is told, so it can say so
+const early = (g, pitch) => F.showing(g, pitch).early;
+check("screen: the held target and silence are not 'playing on'", early(f, 66.02) === false && early(f, null) === false);
+check("screen: another note before the quiet is 'playing on'", early(f, 64) === true && early(f, 69) === true);
+r = play(f, [note(66, 2, 3000)], r.t);
+check("screen: holding the target on changes nothing in the count", f.reps.length === 1 && f.count === 1 && f.phase === "quiet");
+r = play(f, [note(64, 0, 600), note(66, 0, 600), note(64, 0, 600), note(66, 0, 600)], r.t);
+check("screen: nor does playing on without a stop (those tries are not listened to)", f.reps.length === 1 && f.phase === "quiet");
+r = play(f, [rest(400)], r.t);
+check("screen: once listening again, nothing is 'playing on'", f.phase === "play" && early(f, 64) === false && early(f, 69) === false && early(f, null) === false);
+r = play(f, [note(64, 0, 400)], r.t);
+check("screen: nor while the first note is held", f.step === 1 && early(f, 64) === false && early(f, 66) === false);
+// A semitone apart, the two notes' ±60¢ ranges overlap: the nearer note is the one being played
+f = F.start({ kind: "progression", target: G4, from: Fs4, tol: 15 });
+play(f, [note(66, 5, 400)]);
+check("screen, a semitone apart: a first note a little toward the target is still the first note", f.step === 1 && same(shows(f, 66.05), [Fs4, true]) && same(shows(f, 66.45), [Fs4, true]));
+check("screen, a semitone apart: nearer the target is the target", same(shows(f, 66.55), [G4, false]) && same(shows(f, 67.02), [G4, false]));
+play(f, [note(67, 2, 400)], 400);
+check("screen, a semitone apart: the held target is the target, not the first note 100¢ sharp", f.phase === "quiet" && same(shows(f, 67.02), [G4, true]) && same(shows(f, 66.58), [G4, true]) && same(shows(f, 66.45), [Fs4, false]));
+// Fix this note has one note: it is always the one on the screen
+f = F.start({ kind: "note", target: Fs4, tol: 15 });
+check("screen, one note: the target while playing", same(shows(f, null), [Fs4, false]) && same(shows(f, 66), [Fs4, false]));
+play(f, [note(66, 2, 400)]);
+check("screen, one note: still the target after it is judged, held or not", f.phase === "quiet" && same(shows(f, 66.02), [Fs4, true]) && same(shows(f, null), [Fs4, false]));
+play(f, [rest(400), ...reps(66, [1, 1])], 400);
+check("screen: nothing during a break or when done", f.phase === "break" && F.showing(f, 66) === null);
+
 // ---------- The fix log ----------
 const NOW = new Date(2026, 10, 21, 18, 0).getTime(), DAY = 86400000;
 const name = (m) => ({ 64: "E4", 65: "F4", 66: "F#4", 67: "G4" })[m];

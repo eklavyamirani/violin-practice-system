@@ -155,6 +155,23 @@
     return f.set;
   }
 
+  /**
+   * The note for the screen: the card, and what the tuner reads the pitch against. pitch: what is heard now (MIDI) or
+   * null. A note that has just been accepted stays there for as long as it still sounds: the first note of a
+   * progression until the player leaves it, the target until the bow stops. Only then does the screen move on, so
+   * a note that isn't finished is never shown against the next one. It changes nothing about what is scored.
+   * → { it, held, early }, or null in a break and when done. held: `it` was accepted and is still sounding.
+   * early: the player is already playing something else while the app still waits for the bow to stop (QUIET_MS),
+   * so what they play is not being listened to; the screen should say so.
+   */
+  function showing(f, pitch) {
+    if (f.phase === "break" || f.phase === "done") return null;
+    const hears = (it, other) => pitch !== null && Math.abs(pitch - it.midi) * 100 <= CAPTURE && !(other && Math.abs(pitch - other.midi) < Math.abs(pitch - it.midi));
+    if (f.phase === "quiet") return hears(f.target, f.steps.length > 1 ? f.steps[0] : null) ? { it: f.target, held: true, early: false } : { it: f.steps[0], held: false, early: pitch !== null };
+    const prev = f.steps[f.step - 1], cur = f.steps[f.step];
+    return prev && hears(prev, cur) ? { it: prev, held: true, early: false } : { it: cur, held: false, early: false };
+  }
+
   const clean = (f) => f.reps.filter((r) => r.ok).length;
   const misses = (f) => f.reps.length - clean(f);
   const done = (f) => f.sets >= SETS;
@@ -180,7 +197,7 @@
   const doneToday = (list, key, now) => (list || []).filter((r) => r.key === key && r.done && sameDay(r.t, now)).length;
 
   const api = { WATCH_CENTS, WATCH_SIDE, WATCH_MIN, SET, SET_MIN, SET_MAX, SETS, BREAK_MS, QUIET_MS, MISS_BREAK, CAPTURE, KEEP, KEEP_DAYS,
-    watchOut, approach, setSize, start, step, resize, clean, misses, done, record, add, prune, doneToday };
+    watchOut, approach, setSize, start, step, resize, showing, clean, misses, done, record, add, prune, doneToday };
   if (typeof module !== "undefined" && module.exports) module.exports = api;
   else root.Fix = api;
 })(this);

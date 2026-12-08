@@ -2278,15 +2278,37 @@ function fixJudge(target, prev, from) {
 }
 function fixStep(t, stable) {
   const e = Fix.step(fix, t, stable, smooth !== null, fixJudge);
-  if (!e) return;
+  if (!e) return renderFixNow(t);
+  if (e.type !== "tick") fix.told = e.type === "rep"; // a try was just judged: the panel says so until the bow stops
   if (fix.phase === "done") logFix(fix);
   if (e.type === "tick") return renderFixBreak(t);
   renderFix(t);
 }
-// The note to show on the big card and to read the needle against during a fix
+// The note to show on the big card and to read the needle against during a fix: a note that was just accepted
+// stays for as long as it still sounds (Fix.showing), so a note that isn't finished is never read against the next
 function fixNote() {
-  if (!fix || fix.phase === "break" || fix.phase === "done") return null;
-  return fix.steps[fix.phase === "play" ? fix.step : 0];
+  const s = fix ? Fix.showing(fix, smooth) : null;
+  return s ? s.it : null;
+}
+// Between the panel's own redraws: the card follows the note being played, and the line under the last result says
+// what to do now. After a try is judged the app waits for the bow to stop; it says that the try is counted, and it
+// says so when the player plays on without stopping (after 0.2 s, so one stray frame doesn't flash it), since
+// nothing played before the quiet is a try.
+function renderFixNow(t) {
+  const f = fix, s = Fix.showing(f, smooth), cur = s ? s.it : f.steps[0], tg = f.target;
+  if (f.card !== cur) {
+    f.card = cur;
+    $("#bigNote").innerHTML = noteHTML(cur.midi);
+    $("#fing").innerHTML = `<div class="big">${cur.string} string · finger ${fingerLabel(cur)}</div><div>${cur.pos ? ord(cur.pos) + " position" : "open string"}</div>`;
+  }
+  if (!(s && s.early)) f.earlyAt = null; else if (f.earlyAt == null) f.earlyAt = t;
+  const el = $("#fxDo"), now = !s ? "" : f.phase === "quiet" ? (f.earlyAt != null && t - f.earlyAt >= 200 ? "early" : "stop") : `play${f.step}`;
+  if (!el || f.now === now) return;
+  f.now = now;
+  el.innerHTML = now === "early" ? `<b>Not listening yet.</b> Stop the bow for a moment, then play the next try.`
+    : now === "stop" ? `${f.told && f.last && f.last.ok ? "That one is counted. " : ""}Stop the bow: the next try starts after a moment of quiet.`
+    : f.steps.length > 1 && f.step === 0 ? `Start on <b>${noteHTML(f.steps[0].midi)}</b>, then move to <b>${noteHTML(tg.midi)}</b>.`
+    : `Now land <b>${noteHTML(tg.midi)}</b> (${tg.string} string, finger ${fingerLabel(tg)}). Aim a hair ${f.avg > 0 ? "lower" : "higher"}.`;
 }
 const fixSign = (c) => `${c > 0 ? "+" : c < 0 ? "−" : ""}${Math.abs(c).toFixed(0)}¢`;
 function renderFixBreak(t) {
@@ -2298,7 +2320,7 @@ function renderFix(t) {
   const f = fix, el = $("#fixPanel");
   if (!f) { el.hidden = true; return; }
   el.hidden = false;
-  const tg = f.target, cur = fixNote() || f.steps[0], L = f.last;
+  const tg = f.target, L = f.last;
   const dots = (n) => Array.from({ length: f.set }, (_, i) => `<span class="${i < n ? "on" : "off"}">●</span>`).join("");
   const set = (k) => `<span><span class="lbl">Set ${k + 1}${f.sets > k ? " ✓" : ""}</span>${dots(f.sets > k ? f.set : f.sets === k ? f.count : 0)}</span>`;
   const last = !L ? "" : L.ok ? `✓ Clean: ${fixSign(L.cents)}`
@@ -2306,14 +2328,14 @@ function renderFix(t) {
   let body;
   if (f.phase === "done") body = `<div class="fxlast ok">Done for now: ${Fix.clean(f)} clean, ${Fix.misses(f)} miss${Fix.misses(f) === 1 ? "" : "es"} on the way.</div><div>Come back to it once or twice more today, then let sleep do its part. Your next drills are the real test: the Watch line still judges ${noteHTML(tg.midi)} from them, not from this fix.</div>`;
   else if (f.phase === "break") body = `<div class="fxlast ${f.breakWhy === "set" ? "ok" : "bad"}">${f.breakWhy === "set" ? `Set ${f.sets} done.` : `${Fix.MISS_BREAK} misses in a row: reset.`} Bow down, breathe: <span class="fxcount"></span></div><div class="fxbreak"><i></i></div><div class="muted small">The short rest is part of the practice: much of the gain shows up after the pause, not during the playing.</div>`;
-  else body = `<div class="fxlast ${L ? (L.ok ? "ok" : "bad") : ""}">${last || "&nbsp;"}</div><div>${f.phase === "quiet" ? "…and stop." : f.steps.length > 1 && f.step === 0 ? `Start on <b>${noteHTML(f.steps[0].midi)}</b>, then move to <b>${noteHTML(tg.midi)}</b>.` : `Now land <b>${noteHTML(tg.midi)}</b> (${tg.string} string, finger ${fingerLabel(tg)}). Aim a hair ${f.avg > 0 ? "lower" : "higher"}.`}</div>`;
+  else body = `<div class="fxlast ${L ? (L.ok ? "ok" : "bad") : ""}">${last || "&nbsp;"}</div><div id="fxDo"></div>`;
   el.innerHTML = `<div class="fxhead"><span>${f.kind === "progression" ? `🔁 Fix this progression ${noteHTML(f.steps[0].midi)} → ${noteHTML(tg.midi)}` : `🎯 Fix ${noteHTML(tg.midi)}`}</span><button id="fixStop">${f.phase === "done" ? "Close" : "Stop"}</button></div>
     <div class="fxsets">${Array.from({ length: Fix.SETS }, (_, k) => set(k)).join("")}</div>${body}
     ${f.phase === "done" ? "" : `<div class="fxset"><span id="fixSetLbl">Clean tries in a row</span><button data-fixset="-1" aria-label="One fewer clean try in a row"${f.set <= Fix.SET_MIN ? " disabled" : ""}>−</button><b id="fixSetVal" aria-labelledby="fixSetLbl">${f.set}</b><button data-fixset="1" aria-label="One more clean try in a row"${f.set >= Fix.SET_MAX ? " disabled" : ""}>+</button></div>`}
     <div class="fxwhy">${f.set} clean in a row, a 10-second break, ${f.set} more; a miss starts the set over (Molly Gebrian's microbreaks${f.set === Fix.SET ? "" : `; her number is ${Fix.SET}`}). Clean = lands within ±${f.tol}¢ and stays put, no slide of 15¢ or more${f.steps.length > 1 ? "; the first note only has to be the right note" : ""}.</div>`;
   if (f.phase === "break") renderFixBreak(t);
-  $("#bigNote").innerHTML = noteHTML(cur.midi);
-  $("#fing").innerHTML = `<div class="big">${cur.string} string · finger ${fingerLabel(cur)}</div><div>${cur.pos ? ord(cur.pos) + " position" : "open string"}</div>`;
+  f.card = f.now = null;
+  renderFixNow(t);
 }
 function updatePath() {
   if (!run) return;

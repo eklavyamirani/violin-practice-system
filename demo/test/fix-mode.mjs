@@ -3,8 +3,10 @@
 // scripted violin-like audio fed to the page as its microphone. Checks the acceptance criteria of proposal #27
 // (miss, set reset, break, nothing scored in the break, three-miss break, done, the progression, what ends a
 // fix, and that fix repetitions leave the note history, XP, medals, path and practice log alone), in Path and in
-// Free practice; that a finger that lands off and slides in is a miss (#44's touchdown rule); and the setting for
-// how many clean tries in a row fill a set (3 unless changed in the Fix panel).
+// Free practice; that a finger that lands off and slides in is a miss (#44's touchdown rule); the setting for
+// how many clean tries in a row fill a set (3 unless changed in the Fix panel); and that the screen stays on a
+// note that was accepted for as long as it is still sounding, says when a try is counted, and says when playing
+// on without a stop is not being listened to.
 //
 // Without --url it serves this checkout. With --url (e.g. a preview) it tests that app instead; the history is
 // put into this test browser's own storage before the page loads, so nothing is loaded on the server.
@@ -31,10 +33,10 @@ const log = (s) => console.log(`     ${s}`);
  * Repetitions of the target (or of from → target), each followed by a rest so the app hears the bow stop.
  * reps: cents, [wrong midi, cents] (a wrong note on the way) or { path: [[ms, cents], ...] } (the finger slides).
  */
-function fixWav(name, target, { from = null, reps, breakAfter = 4, breakSec = 10.8, sec = 0.8, rest = 0.6, leadIn = 1.2, extra = [] }) {
+function fixWav(name, target, { from = null, fromSec = 0.7, fromCents = 0, reps, breakAfter = 4, breakSec = 10.8, sec = 0.8, rest = 0.6, leadIn = 1.2, extra = [] }) {
   const passage = [];
   reps.forEach((cents, i) => {
-    if (from) passage.push({ midi: from.midi, cents: 0, sec: 0.7 });
+    if (from) passage.push({ midi: from.midi, cents: fromCents, sec: fromSec });
     if (Array.isArray(cents)) passage.push({ midi: cents[0], cents: 0, sec: 0.5 }); // a wrong note on the way
     passage.push(cents && cents.path ? { midi: target.midi, path: cents.path, sec } : { midi: target.midi, cents: Array.isArray(cents) ? cents[1] : cents, sec });
     passage.push({ rest: i + 1 === breakAfter ? breakSec : rest });
@@ -181,9 +183,11 @@ try {
   const setUi = () => page.evaluate(() => ({ set: fix && fix.set, saved: JSON.parse(localStorage.getItem(STORE_KEY)).settings.fixSet, shown: ($("#fixSetVal") || {}).innerText,
     dots: [...document.querySelectorAll("#fixPanel .fxsets > span")].map((x) => x.querySelectorAll(".on, .off").length), why: ($("#fixPanel .fxwhy") || {}).innerText,
     minus: ($('#fixPanel [data-fixset="-1"]') || {}).disabled, plus: ($('#fixPanel [data-fixset="1"]') || {}).disabled }));
+  // (guarded, so that against a build without the setting these checks fail instead of stopping the run)
+  const press = (d, times = 12) => page.evaluate(([d, times]) => { for (let i = 0; i < times; i++) { const b = $(`#fixPanel [data-fixset="${d}"]`); if (b && !b.disabled) b.click(); } }, [d, times]);
   let su = await setUi();
   check("12. the default is 3 clean tries in a row, shown in the Fix panel", su.set === 3 && su.shown === "3" && su.dots.join() === "3,3" && /^3 clean in a row/.test(su.why), su);
-  await page.click('#fixPanel [data-fixset="-1"]');
+  await press(-1, 1);
   su = await setUi();
   check("12. − makes it 2: the panel, the running fix and the saved setting follow", su.set === 2 && su.saved === 2 && su.shown === "2" && su.dots.join() === "2,2" && /^2 clean in a row.*her number is 3/.test(su.why), su);
   seen = await follow(page);
@@ -199,7 +203,6 @@ try {
   await page.waitForFunction(() => fix !== null, null, { timeout: 10000 });
   su = await setUi();
   check("12. the setting is kept after a reload", su.set === 2 && su.shown === "2" && su.dots.join() === "2,2", su);
-  const press = (d) => page.evaluate((d) => { for (let i = 0; i < 12; i++) { const b = $(`#fixPanel [data-fixset="${d}"]`); if (!b.disabled) b.click(); } }, d);
   await press(1);
   su = await setUi();
   check("12. + stops at 10", su.set === 10 && su.saved === 10 && su.plus === true && su.dots.join() === "10,10", su);
@@ -217,6 +220,74 @@ try {
   check("hands-free never starts a run during the progression", seen.every((s) => !s.run));
   check("9. progression leaves progress untouched", (await progress(page)) === before, "changed");
   await ctx.close();
+
+  // ---------- A note that isn't finished stays on the screen (the owner's try, 2026-11-22) ----------
+  // Both notes are held well after the app has accepted them. The count was always right; the screen was not: the
+  // card moved to the next note at once, and the tuner read the note still sounding against it (for notes a
+  // semitone apart: "−95¢, Flat" in red on a correct note). Checked a whole tone apart and a semitone apart.
+  for (const semitone of [false, true]) {
+    ({ ctx, page } = await open(browser, null));
+    // The semitone pair: the same drill's next note up, made the watched note for this test
+    if (semitone) await page.evaluate((midi) => { const g = exById(DB.selected).notes.find((x) => x.midi === midi + 1); DB.notes[g.key] = { ...(DB.notes[g.key] || {}), recent: Array(20).fill(14) }; buildPath(); }, T.midi);
+    const H = await watchInfo(page);
+    await ctx.close();
+    const apart = `${H.from.name} → ${H.target.name}`;
+    ({ ctx, page } = await open(browser, fixWav(`held${+semitone}`, H.target, { from: H.from, fromSec: 1.6, fromCents: 5 * Math.sign(H.target.midi - H.from.midi), reps: [2, 3, -1], sec: 2, breakAfter: 99 })));
+    if (semitone) await page.evaluate((key) => { DB.notes[key] = { ...(DB.notes[key] || {}), recent: Array(20).fill(14) }; buildPath(); }, H.target.key);
+    await page.click("#fixMoveBtn");
+    await page.waitForFunction(() => fix !== null, null, { timeout: 10000 });
+    // Every frame in which a note is clearly heard: what the app is doing and what the screen says
+    await page.evaluate(() => {
+      window.__screen = [];
+      const tick = () => {
+        if (fix && smooth !== null && Math.abs(smooth - Math.round(smooth)) <= 0.3)
+          window.__screen.push({ phase: fix.phase, step: fix.step, hears: Math.round(smooth), card: $("#bigNote").innerText.replace(/\s+/g, ""), dir: $("#dir").innerText, cents: $("#cents").innerText, reps: fix.reps.length, misses: Fix.misses(fix), line: ($("#fxDo") || {}).innerText || "" });
+        requestAnimationFrame(tick);
+      };
+      requestAnimationFrame(tick);
+    });
+    seen = await follow(page, (s) => s.phase === "break", 20000);
+    const scr = await page.evaluate(() => window.__screen);
+    const fromHeld = scr.filter((x) => x.phase === "play" && x.step === 1 && x.hears === H.from.midi), targetHeld = scr.filter((x) => x.phase === "quiet" && x.hears === H.target.midi);
+    const off = (x, name) => x.card !== name || !/In tune ✓/.test(x.dir);
+    const say = (a) => a.length ? `${a.length} frames, e.g. card ${a[0].card}, tuner "${a[0].cents}" "${a[0].dir}"` : "none";
+    log(`${apart}: first note still sounding after it was accepted: ${fromHeld.length} frames; target still sounding after it was judged: ${targetHeld.length} frames`);
+    check(`13. ${apart}: both notes were held long after they were accepted`, fromHeld.length >= 30 && targetHeld.length >= 30, [fromHeld.length, targetHeld.length]);
+    check(`13. ${apart}: the first note stays on the card, in tune, until the player leaves it`, fromHeld.length > 0 && !fromHeld.some((x) => off(x, H.from.name)), say(fromHeld.filter((x) => off(x, H.from.name))));
+    check(`13. ${apart}: the target stays on the card, in tune, until the bow stops`, targetHeld.length > 0 && !targetHeld.some((x) => off(x, H.target.name)), say(targetHeld.filter((x) => off(x, H.target.name))));
+    const wrongly = scr.filter((x) => (x.hears === H.from.midi || x.hears === H.target.midi) && /Flat|Sharp/.test(x.dir)); // (between the two, the pitch passes through for a frame)
+    check(`13. ${apart}: neither note, in tune, is ever shown as flat or sharp against the other`, !wrongly.length, say(wrongly));
+    const next = scr.filter((x) => x.phase === "play" && x.step === 0 && x.reps > 0);
+    check(`13. ${apart}: after the quiet the card is back on the first note`, next.length > 0 && next.every((x) => x.card === H.from.name), say(next.filter((x) => x.card !== H.from.name)));
+    check(`13. ${apart}: three held, correct repetitions are three clean ones, the set is never emptied`, seen.at(-1).phase === "break" && seen.at(-1).why === "set" && seen.at(-1).reps === 3 && seen.every((s) => s.misses === 0), seen.at(-1));
+    const told = targetHeld.filter((x) => !/counted/.test(x.line) || !/Stop the bow/.test(x.line));
+    check(`13. ${apart}: while a counted target is still held, the panel says it is counted and to stop the bow`, targetHeld.length > 0 && !told.length, told.length ? `${told.length} frames, e.g. "${told[0].line}"` : "none");
+    await ctx.close();
+  }
+  // Playing on without stopping: the app waits for 0.3 s of quiet before it listens again (unchanged). It used to
+  // ignore what was played without a word; now the panel says that it is not listening yet.
+  {
+    const on = [T.midi, FROM.midi, T.midi, FROM.midi, T.midi].map((midi) => ({ midi, cents: midi === T.midi ? 2 : 0, sec: 0.9 }));
+    ({ ctx, page } = await open(browser, fixWav("playon", T, { from: FROM, fromSec: 0.9, reps: [], extra: [{ midi: FROM.midi, cents: 0, sec: 0.9 }, ...on, { rest: 0.9 }, { midi: FROM.midi, cents: 0, sec: 0.7 }, { midi: T.midi, cents: 1, sec: 0.8 }, { rest: 0.8 }] })));
+    await page.click("#fixMoveBtn");
+    await page.waitForFunction(() => fix !== null, null, { timeout: 10000 });
+    await page.evaluate(() => {
+      window.__screen = [];
+      const tick = () => {
+        if (fix && smooth !== null && Math.abs(smooth - Math.round(smooth)) <= 0.3) window.__screen.push({ phase: fix.phase, hears: Math.round(smooth), reps: fix.reps.length, line: ($("#fxDo") || {}).innerText || "" });
+        requestAnimationFrame(tick);
+      };
+      requestAnimationFrame(tick);
+    });
+    seen = await follow(page, (s) => s.reps >= 2, 20000);
+    const scr = await page.evaluate(() => window.__screen);
+    const playedOn = scr.filter((x) => x.phase === "quiet" && x.hears === FROM.midi), said = playedOn.filter((x) => /Not listening yet/.test(x.line));
+    log(`played on without a stop: ${playedOn.length} frames on ${FROM.name} before any quiet; "Not listening yet" shown in ${said.length} of them`);
+    check("13. playing on without a stop: the panel says it is not listening yet", playedOn.length >= 30 && said.length >= playedOn.length * 0.7, [playedOn.length, said.length, playedOn[0] && playedOn[0].line]);
+    check("13. playing on without a stop: those tries still don't count (the quiet gap is unchanged)", playedOn.every((x) => x.reps === 1) && seen.map((s) => `${s.phase} ${s.reps}`).filter((x, i, a) => a.indexOf(x) === i).join() === "play 0,quiet 1,play 1,quiet 2", seen.map((s) => [s.phase, s.reps]));
+    check("13. after a stop the next try counts", seen.at(-1).reps === 2 && seen.every((s) => s.misses === 0) && !scr.filter((x) => x.phase === "play").some((x) => /Not listening yet/.test(x.line)), seen.at(-1));
+    await ctx.close();
+  }
 
   // ---------- Free practice, and what ends a fix (criterion 10) ----------
   ({ ctx, page } = await open(browser, fixWav("free", T, { reps: [1, 2, 3, 1], breakAfter: 99 }), { view: "free" }));
