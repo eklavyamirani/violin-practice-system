@@ -9,11 +9,17 @@ what that takes.
 It exists so that a pull request for a visible change can arrive with a recording of the changed behaviour,
 made without writing a script for the occasion (#46).
 
-**What it will not do.** It drives only the app it started itself, from this checkout, on a loopback port.
-There is no option to point it at another address, and `goto` refuses one, so it cannot be aimed at a deployed
-preview or at the public app (the owner's rule of 2026-11-19: automated checks run against the app in the
-session). And scripted audio cannot show how a real violin in a real room behaves: a recording made with this
-tool shows that the app does what the change says, not that it feels right to play.
+**What it will not do.** It drives only the app it started itself, from this checkout, on a loopback port
+(the owner's rule of 2026-11-19: automated checks run against the app in the session). Three guards keep it
+there, and "Staying in the app" below has the details:
+
+- There is no option to point it at another address, and `goto` refuses one.
+- A kit that hands back an address that is not on this machine is refused at `start`.
+- The page cannot leave by itself: a click on a link to another site, a script that sets `location`, a form
+  posted elsewhere or a link that opens a new tab is stopped before any request is sent.
+
+And scripted audio cannot show how a real violin in a real room behaves: a recording made with this tool
+shows that the app does what the change says, not that it feels right to play.
 
 ## Setup
 
@@ -149,6 +155,31 @@ the pull request is merged or closed. A better way is not built (see "Not built"
 - **Deleting has a dry run.** `clean` only removes files of sessions that are not running, keeps screenshots
   and videos unless `--outputs` is given, and `--dry-run` shows the list first.
 
+## Staying in the app
+
+A session that could wander off would drive whatever site it landed on with every later subcommand. Violin's
+"Why it works" tab links to its sources on other sites, so one `click` was enough.
+
+- **A whole page going to another site is stopped.** Any navigation of a page (the session's, or a new tab) to
+  an address outside the app is aborted before a request leaves the machine. The page stays where it was, with
+  its state, and the session goes on. The subcommand that set it off reports it (`blocked: GET https://…` in
+  words, a `blocked` list with `--json`), `console` keeps it as type `blocked`, and `status` counts them. A tab
+  opened for such a link is closed.
+- **What the app itself fetches from other hosts is let through.** A font, a call to an API, a frame inside the
+  app's page: these are the app's own doing, and stopping them would make the app behave differently under the
+  tool than for a person, which is the opposite of proof. They are no way out either: the subcommands act only
+  on the app's own page, never inside a frame from elsewhere. The first request to each other host is kept in
+  `console` as type `external`, so a reviewer can see which hosts the app talked to. (In the sessions run for
+  this change, violin's app made none.)
+- **A redirect cannot be stopped ahead of time.** A request can only be stopped at its first address. If the
+  app's own server answers with a redirect to another site, the browser follows it. The session then takes the
+  page off that site at once (to an empty page) and notes it as `blocked`. From then on every subcommand that
+  would touch the page refuses with code `outside-app`, says where the page went, and says how to get back:
+  `reset` (the sample data again) or `goto <path>` (the app's stored data as it was). `status`, `console`,
+  `record stop`, `audio stop` and `stop` still work.
+- **What counts as the app** is the origin the kit's `start` returned, plus any it lists in `origins` (a
+  stand-in sign-in service on another loopback port, for a kit that has one). Each must be on this machine.
+
 ## How it works
 
 | File | What it is | Shared with workout |
@@ -235,7 +266,9 @@ decide there, which violin did not have to:
   a session process that is killed outright cannot. The kit's own stop command (`serve.mjs --stop`) stays the
   way to clear leftovers, and `doctor` there should say so.
 - **Sign-in.** The page the tool holds is the one `loadUrl("")` opens, so the kit's stand-in sign-in has to
-  happen on the way to it, as it does for a demo recording.
+  happen on the way to it, as it does for a demo recording. If that sends the page through the stand-in
+  service on another port, the kit's `start` must list that address in `origins`, or the session stops the
+  page from going there ("Staying in the app").
 
 ## Not built
 

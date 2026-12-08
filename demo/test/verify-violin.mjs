@@ -1,6 +1,7 @@
 // Run: node demo/test/verify-violin.mjs. Violin through the verification tool (demo/runner/verify.mjs): the kit's
-// notation for scripted playing, its probes, and three cases from demo/test/fix-mode.mjs and fix-held.mjs done with
-// subcommands only, as a check that the subcommands are enough to express them. Headless, about a minute.
+// notation for scripted playing, its probes, three cases from demo/test/fix-mode.mjs and fix-held.mjs done with
+// subcommands only, as a check that the subcommands are enough to express them, and that a link out of the app
+// (its Sources list has some) is stopped. Headless, about a minute.
 // Everything it starts and writes is in a temporary folder (VERIFY_HOME).
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
@@ -124,6 +125,18 @@ try {
     ok("press", "Escape");
     assert.equal(ok("eval", "@fix").value, null);
     assert.equal(ok("eval", "@fixes").value.length, 2);
+  });
+  t("a link in the app's Sources list does not take the session to that site", () => {
+    const at = ok("status").page;
+    ok("click", 'text="Why it works"');
+    const href = ok("read", '.refs a[href^="http"], a[href^="http"]', "--attr", "href").text;
+    assert.match(href, /^https:\/\//);
+    const c = ok("click", `a[href="${href}"]`);
+    assert.equal(c.blocked.length, 1); assert.ok(c.blocked[0].startsWith(`GET ${href}: `), c.blocked[0]);
+    const st = ok("status");
+    assert.equal(st.page, at); assert.equal(st.inApp, true); assert.equal(st.blocked, 1);
+    ok("click", 'text="Practice"');
+    assert.equal(ok("eval", "@watch").value.shown, true, "the session goes on in the app");
   });
   t("a screenshot and a short video of the Watch line come back; the page threw nothing", () => {
     ok("record", "start", "--max-seconds", "20");

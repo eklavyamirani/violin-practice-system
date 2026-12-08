@@ -27,9 +27,24 @@ const v = (args, { timeout = 120000 } = {}) => {
 const ok = (args, opt) => { const r = v([...args, "--json"], opt); assert.equal(r.code, 0, `${args.join(" ")}: ${r.out}${r.err}`); assert.equal(r.json.ok, true); return r.json; };
 const alive = (pid) => { try { process.kill(pid, 0); return true; } catch (e) { return false; } };
 
-// ---------- the stand-in app and its kit ----------
-const kitDir = path.join(tmp, "kit"), appDir = path.join(tmp, "app");
-fs.mkdirSync(kitDir); fs.mkdirSync(appDir);
+// ---------- another site, the stand-in app and its kit ----------
+// "Another site" is a small server on its own port, which the kit knows nothing about. It writes down what reaches
+// it, so a blocked navigation can be shown to have sent nothing. (A process of its own: this test waits on each
+// command, and could not answer requests meanwhile.)
+const hitsFile = path.join(tmp, "foreign-hits.txt"), portFile = path.join(tmp, "foreign-port.txt");
+fs.writeFileSync(hitsFile, "");
+fs.writeFileSync(path.join(tmp, "foreign.mjs"), `import http from "node:http"; import fs from "node:fs";
+const s = http.createServer((req, res) => { fs.appendFileSync(${JSON.stringify(hitsFile)}, req.method + " " + req.url + "\\n"); res.writeHead(200, { "content-type": "text/html" }); res.end("<title>Another site</title><p id=count>not the app</p>"); });
+s.listen(0, "127.0.0.1", () => fs.writeFileSync(${JSON.stringify(portFile)}, String(s.address().port)));
+setTimeout(() => process.exit(0), 600000);
+`);
+const foreign = { process: spawn(process.execPath, [path.join(tmp, "foreign.mjs")], { stdio: "ignore" }),
+  get hits() { return fs.readFileSync(hitsFile, "utf8").split("\n").filter(Boolean); }, forget() { fs.writeFileSync(hitsFile, ""); } };
+for (let i = 0; i < 100 && !fs.existsSync(portFile); i++) spawnSync("sleep", ["0.05"]);
+const FOREIGN = `http://127.0.0.1:${fs.readFileSync(portFile, "utf8")}`;
+const kitDir = path.join(tmp, "kit"), appDir = path.join(tmp, "app"), signinDir = path.join(tmp, "signin"), badKitDir = path.join(tmp, "kit-preview");
+for (const d of [kitDir, appDir, signinDir, badKitDir]) fs.mkdirSync(d);
+fs.writeFileSync(path.join(signinDir, "index.html"), `<!doctype html><title>Stand-in sign-in</title><p id="who">signed in as a made-up user</p>`);
 fs.writeFileSync(path.join(appDir, "index.html"), `<!doctype html><meta charset="utf-8"><title>Stand-in app</title>
 <body style="font:16px sans-serif;margin:12px">
 <h1>Stand-in</h1>
@@ -39,7 +54,9 @@ fs.writeFileSync(path.join(appDir, "index.html"), `<!doctype html><meta charset=
 <p><select id="pick"><option value="a">Apple</option><option value="b">Banana</option></select> <span id="picked"></span></p>
 <p><button id="later">Show later</button> <span id="late" hidden>here now</span></p>
 <p><button id="listen">Listen</button> <span id="heard">not listening</span></p>
-<p><button id="oops">Log an error</button> <a id="away" href="https://example.invalid/">away</a></p>
+<p><button id="oops">Log an error</button> <a id="away" href="${FOREIGN}/page">away</a> <a id="newtab" href="${FOREIGN}/tab" target="_blank">new tab</a>
+<a id="hop" href="/__hop">by way of the server</a> <a id="signin" href="#">sign in</a> <button id="img">Fetch a picture</button></p>
+<form method="post" action="${FOREIGN}/post"><input name="q" value="x"><button id="send">Send</button></form>
 <p id="keys"></p><div id="ghost" hidden>ghost</div>
 <div style="height:900px"></div><p id="bottom">the bottom</p>
 <script>
@@ -52,6 +69,8 @@ $("#pick").onchange = (e) => { $("#picked").textContent = e.target.selectedOptio
 $("#later").onclick = () => setTimeout(() => { $("#late").hidden = false; }, 400);
 $("#oops").onclick = () => console.error("stand-in error 42");
 document.onkeydown = (e) => { $("#keys").textContent = "key " + e.key; };
+$("#img").onclick = () => { new Image().src = "${FOREIGN}/pixel?" + Date.now(); };
+fetch("/__kit.json").then((r) => r.json()).then((k) => { $("#signin").href = k.signin; });
 // Listens like an app with a tuner: the level, and the pitch from zero crossings, on animation frames
 $("#listen").onclick = async () => {
   const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
@@ -86,11 +105,18 @@ export default {
   app: "standin",
   viewport: { width: 320, height: 480 },
   start: async () => {
-    const srv = await serveStatic(${JSON.stringify(appDir)}, { routes: { "/__load": (req, res, u) => {
-      res.writeHead(200, { "content-type": "text/html" });
-      res.end('<script>localStorage.setItem("standin","seeded");location.replace("/index.html" + ' + JSON.stringify(u.searchParams.get("q") || "") + ')</script>');
-    } } });
-    return { ...srv, loadUrl: (q = "") => srv.url + "__load" + (q ? "?q=" + encodeURIComponent(q) : "") };
+    // A second server on its own port that belongs to the app, as a stand-in sign-in service would
+    const signin = await serveStatic(${JSON.stringify(signinDir)});
+    const srv = await serveStatic(${JSON.stringify(appDir)}, { routes: {
+      "/__load": (req, res, u) => {
+        res.writeHead(200, { "content-type": "text/html" });
+        res.end('<script>localStorage.setItem("standin","seeded");location.replace("/index.html" + ' + JSON.stringify(u.searchParams.get("q") || "") + ')</script>');
+      },
+      "/__kit.json": (req, res) => { res.writeHead(200, { "content-type": "application/json" }); res.end(JSON.stringify({ signin: signin.url })); },
+      "/__hop": (req, res) => { res.writeHead(302, { location: ${JSON.stringify(FOREIGN + "/hop")} }); res.end(); },
+    } });
+    return { ...srv, origins: [signin.url], loadUrl: (q = "") => srv.url + "__load" + (q ? "?q=" + encodeURIComponent(q) : ""),
+      close: async () => { await srv.close(); await signin.close(); } };
   },
   ready: (page) => page.waitForFunction(() => window.appReady === true),
   verify: {
@@ -105,6 +131,10 @@ export default {
     audioHelp: "The stand-in kit's notation: <hz>:<seconds>.",
   },
 };
+`);
+// The same kit, except that it names an address that is not on this machine as part of the app
+fs.writeFileSync(path.join(badKitDir, "kit.mjs"), `import kit from ${JSON.stringify(pathToFileURL(path.join(kitDir, "kit.mjs")).href)};
+export default { ...kit, start: async (o) => ({ ...(await kit.start(o)), origins: ["https://violin-pr-1.example.invalid/"] }) };
 `);
 const K = ["--kit", kitDir];
 
@@ -202,7 +232,7 @@ try {
     assert.equal(ok(["select", "#pick", "Banana"]).value, "b"); assert.equal(ok(["read", "#picked"]).text, "Banana");
     assert.equal(ok(["select", "#pick", "a"]).value, "a");
     assert.deepEqual(ok(["read", "#pick option", "--all"]).texts, ["Apple", "Banana"]);
-    assert.equal(ok(["read", "#away", "--attr", "href"]).text, "https://example.invalid/");
+    assert.equal(ok(["read", "#away", "--attr", "href"]).text, `${FOREIGN}/page`);
     assert.match(ok(["read", "#count", "--html"]).text, /^<span id="count">\d+<\/span>$/);
   });
   await t("what fails says why and what to do next, with exit status 1 (2 for the command line)", () => {
@@ -271,15 +301,16 @@ try {
     ok(["scroll", "h1"]);
   });
   await t("scripted audio waits for the page to open the microphone, and the page hears it", () => {
-    const a = ok(["audio", "play", "--notes", "440:1.2", "--lead-in", "0.2"]);
-    assert.equal(a.queued, true); assert.equal(a.startsAt, undefined); assert.deepEqual(a.timeline, [{ t: 0.2, seconds: 1.2, label: "440 Hz" }]);
+    // (a tone long enough that it is still sounding at the last check below, however slow the machine)
+    const a = ok(["audio", "play", "--notes", "440:6", "--lead-in", "0.2"]);
+    assert.equal(a.queued, true); assert.equal(a.startsAt, undefined); assert.deepEqual(a.timeline, [{ t: 0.2, seconds: 6, label: "440 Hz" }]);
     assert.deepEqual(ok(["status"]).mic.queued, [a.id]);
     assert.equal(ok(["read", "#heard"]).text, "not listening");
     ok(["click", "#listen"]);
     // (the stand-in's pitch is only right once its whole buffer is tone, a few frames after the onset)
     const h = ok(["wait", "--for", "window.heard && window.heard.peak > 0.2 && Math.abs(window.heard.hz - 440) <= 12 && window.heard"]).value;
     assert.ok(h.peak > 0.2 && h.frames > 0);
-    assert.match(ok(["read", "#heard"]).text, /^hearing 4[34]\d Hz$/);
+    ok(["wait", "--for", "/^hearing 4[34]\\d Hz$/.test(document.querySelector('#heard').textContent)"]);
     const s = ok(["status"]).mic;
     assert.equal(s.open, true); assert.deepEqual(s.playing, [a.id]);
   });
@@ -361,13 +392,80 @@ try {
     assert.ok(ok(["console"]).messages.some((m) => m.type === "http" && /^404 GET http:\/\/localhost:\d+\/no-such-file$/.test(m.text)));
     ok(["console", "--clear"]); assert.deepEqual(ok(["console"]).messages, []);
   });
+  await t("a link to another site does not take the page there: it is stopped before any request, and reported", () => {
+    const count = ok(["eval", "@count"]).value, at = ok(["status"]).page;
+    const c = ok(["click", "#away"]);
+    assert.equal(c.blocked.length, 1); assert.match(c.blocked[0], new RegExp(`^GET ${FOREIGN}/page: the page was sent to another site; stopped before any request`));
+    let st = ok(["status"]);
+    assert.equal(st.page, at); assert.equal(st.inApp, true); assert.equal(st.blocked, 1);
+    assert.equal(ok(["eval", "@count"]).value, count, "the page is the same page, with its state");
+    assert.match(v(["click", "#away"]).out, /^clicked #away \("away"\)\nblocked: GET http:\/\/127\.0\.0\.1:\d+\/page: /);
+    assert.match(ok(["eval", `location.href = ${JSON.stringify(FOREIGN + "/script")}; 1`]).blocked[0], /^GET .*\/script: /);   // a script that sets location
+    assert.match(ok(["click", "#send"]).blocked[0], /^POST .*\/post: /);                                                        // a form posted elsewhere
+    assert.match(ok(["click", "#newtab"]).blocked[0], /^GET .*\/tab: a new tab for another site/);                               // a link that opens a tab
+    st = ok(["status"]);
+    assert.equal(st.page, at); assert.equal(st.blocked, 5);
+    assert.deepEqual(foreign.hits, [], "nothing reached the other site");
+    const notes = ok(["console"]).messages.filter((m) => m.type === "blocked");
+    assert.equal(notes.length, 5); assert.ok(notes.every((m) => typeof m.t === "number" && m.text.includes(FOREIGN)));
+    assert.deepEqual(ok(["console", "--errors"]).messages, [], "a blocked navigation is not a page error");
+    ok(["click", "#inc"]); assert.equal(ok(["eval", "@count"]).value, count + 1, "and the session goes on in the app");
+  });
+  await t("what the app itself fetches from another host is let through, and noted once", () => {
+    ok(["click", "#img"]); ok(["click", "#img"]);
+    ok(["wait", "--ms", "300"]);
+    assert.deepEqual(foreign.hits.map((h) => h.replace(/\?.*/, "")), ["GET /pixel", "GET /pixel"]);
+    const ext = ok(["console"]).messages.filter((m) => m.type === "external");
+    assert.equal(ext.length, 1); assert.match(ext[0].text, new RegExp(`^the app asked ${FOREIGN} for something \\(first: GET ${FOREIGN}/pixel`));
+    assert.equal(ok(["status"]).blocked, 5);
+  });
+  await t("an address the kit names as part of the app (a stand-in sign-in on another port) can be opened", () => {
+    const c = ok(["click", "#signin"]);
+    assert.equal(c.blocked, undefined);
+    ok(["wait", "--for", "document.title === 'Stand-in sign-in'"]);
+    const st = ok(["status"]);
+    assert.equal(st.inApp, true); assert.notEqual(new URL(st.page).origin, new URL(session.url).origin);
+    assert.equal(ok(["read", "#who"]).text, "signed in as a made-up user");
+    ok(["goto", "/index.html"]); assert.equal(ok(["status"]).page, session.url + "index.html");
+  });
+  await t("if the app's own server sends the page to another site, the page is taken off it and every subcommand says how to get back", () => {
+    foreign.forget();
+    ok(["click", "#hop"]);
+    spawnSync("sleep", ["0.5"]);
+    assert.deepEqual(foreign.hits, ["GET /hop"], "a redirect is followed by the browser before the session can stop it");
+    const st = ok(["status"]);
+    assert.equal(st.inApp, false); assert.equal(st.page, "about:blank");
+    assert.match(v(["status"]).out, /on about:blank \(NOT in the app: reset or goto <path>\)/);
+    for (const args of [["read", "#count"], ["click", "#count"], ["eval", "1"], ["screenshot"], ["record", "start"], ["audio", "play", "--notes", "440:1"], ["watch", "start", "1"], ["caption", "x"], ["wait", "--ms", "1"]]) {
+      const r = v([...args, "--json"]);
+      assert.equal(r.code, 1, args.join(" ")); assert.equal(r.json.error.code, "outside-app");
+      assert.match(r.json.error.message, new RegExp(`^The page is not in the app: it is on about:blank, after it was taken off ${FOREIGN}/hop\\. Nothing was done\\.$`));
+      assert.match(r.json.error.next, /reset loads the app with its sample data again; .* goto <path> opens a page of the app/);
+    }
+    assert.ok(ok(["console"]).messages.some((m) => m.type === "blocked" && m.text.startsWith(`the page had left the app for ${FOREIGN}/hop`)));
+    assert.equal(ok(["goto", "/index.html"]).page, session.url + "index.html");
+    assert.equal(ok(["read", "#seed"]).text, "changed", "goto comes back with the app's stored data as it was");
+    ok(["click", "#hop"]); ok(["status"]);
+    assert.equal(ok(["reset"]).page, session.url + "index.html");
+    assert.equal(ok(["read", "#seed"]).text, "seeded"); assert.equal(ok(["status"]).inApp, true);
+    ok(["console", "--clear"]);
+  });
+  await t("a kit that names an address off this machine as part of the app is refused at start", () => {
+    const r = v(["start", "--kit", badKitDir, "--session", "preview", "--json"]);
+    assert.equal(r.code, 3); assert.equal(r.json.error.code, "environment");
+    assert.match(r.json.error.message, /The kit started a part of it \(origins\) at https:\/\/violin-pr-1\.example\.invalid\/, which is not this machine/);
+    assert.equal(v(["status", "--session", "preview", "--json"]).code, 3);
+  });
   await t("a second session runs beside the first, on its own page", () => {
     const b = ok(["start", ...K, "--session", "second", "--max-minutes", "5", "--no-mic"]);
     assert.notEqual(b.url, session.url);
-    assert.equal(ok(["eval", "@count", "--session", "second"]).value, 0); assert.ok(ok(["eval", "@count"]).value > 0);
+    ok(["click", "#inc"]);
+    assert.equal(ok(["eval", "@count", "--session", "second"]).value, 0); assert.equal(ok(["eval", "@count"]).value, 1);
     assert.equal(ok(["status", "--session", "second"]).mic, null);
     assert.equal(v(["audio", "play", "--notes", "440:1", "--session", "second", "--json"]).json.error.code, "no-audio");
-    assert.equal(v(["clean", "--json"]).json.deleted.length, 0, "clean never touches a running session");
+    const cl = v(["clean", "--json"]).json; // (what it may delete here: the log of the session that was refused above)
+    assert.deepEqual(cl.deleted.map((d) => path.basename(d.path)), ["preview"]);
+    assert.deepEqual(cl.kept.filter((k) => /is running/.test(k.why)).map((k) => path.basename(k.path)).sort(), ["default", "default", "second"], "clean never touches a running session");
     assert.deepEqual(ok(["stop", "--all"]).stopped.sort(), ["default", "second"]);
   });
   await t("stop leaves nothing running; it is safe to run twice", () => {
@@ -430,6 +528,7 @@ try {
   console.log(`${n} passed`);
 } finally {
   spawnSync(process.execPath, [CLI, "stop", "--all"], { env, timeout: 60000 });
+  foreign.process.kill();
   fs.rmSync(tmp, { recursive: true, force: true });
 }
 

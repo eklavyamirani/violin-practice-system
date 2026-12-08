@@ -59,7 +59,7 @@ export const COMMANDS = {
     summary: "What the session is doing: page, microphone, recording, time left.",
     about: "Without a running session it says so and exits with status 3.",
     options: {},
-    out: "url, page, title, minutesLeft, mic { open, playing, queued }, recording, watches, pageErrors (uncaught), consoleErrors",
+    out: "url, page, inApp, title, minutesLeft, mic { open, playing, queued }, recording, watches, pageErrors (uncaught), consoleErrors, blocked (how many navigations)",
     examples: ["status", "status --json"],
   },
   doctor: {
@@ -97,11 +97,12 @@ export const COMMANDS = {
   },
   click: {
     summary: "Click an element.",
-    about: 'The selector is a CSS selector, or any Playwright selector: text="Start", role=button[name="Stop"]. The first match is used; it is scrolled into view first. While recording, a ring shows where the click lands.',
+    about: 'The selector is a CSS selector, or any Playwright selector: text="Start", role=button[name="Stop"]. The first match is used; it is scrolled into view first. While recording, a ring shows where the click lands. ' +
+      "A click on a link to another site does not leave the app: the navigation is stopped and reported as `blocked`.",
     args: [{ name: "selector" }],
     options: { ring: { type: B, about: "Show the click ring even when not recording." }, "no-ring": { type: B, about: "Never show the ring." },
       times: { type: N, value: "n", about: "Click this many times (default 1)." } },
-    out: "selector, text (of the element), matches (how many elements matched)",
+    out: "selector, text (of the element), matches (how many elements matched), blocked (navigations to another site it set off, if any)",
     examples: ['click "#startBtn"', "click 'role=button[name=\"One fewer clean try in a row\"]' --times 2"],
   },
   type: {
@@ -197,9 +198,10 @@ export const COMMANDS = {
     examples: ["watch stop --json", "watch stop --name phase"],
   },
   console: {
-    summary: "The page's errors, console messages and failed requests since the session started.",
+    summary: "The page's errors, console messages and failed requests since the session started, and what the session blocked.",
+    about: "Type \"blocked\" is a navigation to another site that the session stopped (the page stays in the app); \"external\" is the first request the app itself made to another host, which is let through.",
     options: { errors: { type: B, about: "Only uncaught errors (pageerror) and console.error." }, clear: { type: B, about: "Forget them after printing." } },
-    out: "messages [{ t, type: pageerror | error | warning | log | http | dialog, text }]",
+    out: "messages [{ t, type: pageerror | error | warning | log | http | dialog | blocked | external, text }]",
     examples: ["console --errors"],
   },
 
