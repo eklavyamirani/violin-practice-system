@@ -114,5 +114,25 @@ const m9 = merge3({ fixes: [] }, { fixes: fixesOf(1000) }, { fixes: fixesOf(5000
 check("fixes capped at 200, newest kept", m9.fixes.length === 200 && m9.fixes[0].t === 5199, m9.fixes.length);
 check("fixes are synced, not device-only", "fixes" in shared({ fixes: [], settings: {} }));
 
+// Imported drills merge by title (they have no id or t): one added on each side are both kept,
+// e.g. a drill Claude added (add_drills) while a phone imported another before syncing
+const dB = { custom: [{ title: "Old", notes: [1] }], customMeta: { Old: { added: 1, updated: 1 } } };
+const dS = clone(dB), dP = clone(dB);
+dS.custom.push({ title: "From Claude", notes: [2] }); dS.customMeta["From Claude"] = { added: 5, updated: 5 };
+dP.custom.push({ title: "From a pack", notes: [3] }); dP.customMeta["From a pack"] = { added: 6, updated: 6 };
+const md = merge3(dB, dP, dS);
+check("drills added on both sides are both kept", eq(md.custom.map((d) => d.title).sort(), ["From Claude", "From a pack", "Old"]) && Object.keys(md.customMeta).length === 3, md);
+// The same title replaced on one side and another drill added on the other: both changes kept
+const rS = clone(dB), rP = clone(dB);
+rS.custom[0] = { title: "Old", notes: [9] };
+rP.custom.push({ title: "New", notes: [4] });
+const mr = merge3(dB, rP, rS);
+check("a replaced drill and an added one both kept", mr.custom.length === 2 && eq(mr.custom.find((d) => d.title === "Old").notes, [9]), mr);
+// A drill deleted on one side stays deleted unless the other side replaced it
+const xS = clone(dB), xP = clone(dB);
+xP.custom = []; xS.custom.push({ title: "Other", notes: [5] });
+const mx = merge3(dB, xP, xS);
+check("a deleted drill stays deleted", eq(mx.custom.map((d) => d.title), ["Other"]), mx);
+
 console.log(fails ? `${fails} failed` : "sync merge: all passed");
 process.exit(fails ? 1 : 0);
