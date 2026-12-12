@@ -5,3 +5,5 @@ db
 deploy/*.md
 *.md
 demo
+mcp/node_modules
+mcp/test
