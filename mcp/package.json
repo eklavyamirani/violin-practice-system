@@ -1,0 +1,19 @@
+{
+  "name": "violin-mcp",
+  "private": true,
+  "description": "Fingerboard Coach's MCP server: lets Claude read the owner's synced practice data (DECISIONS.md, 2026-12-12).",
+  "type": "module",
+  "engines": {
+    "node": ">=22"
+  },
+  "scripts": {
+    "start": "node server.mjs",
+    "test": "TZ=America/Los_Angeles node --test test/*.test.mjs"
+  },
+  "dependencies": {
+    "@modelcontextprotocol/sdk": "1.32.2",
+    "jose": "6.3.1",
+    "pg": "8.23.1",
+    "zod": "4.6.7"
+  }
+}

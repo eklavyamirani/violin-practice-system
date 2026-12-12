@@ -26,6 +26,7 @@ Then open http://localhost:8765 and allow microphone access. Chrome and Safari b
 - `node test/context.test.js` checks intonation by context: the same notes up against down, after shifts, and after frame changes (accidentals, moved fingers, stretches) against the same notes elsewhere.
 - `node demo/test/landing.mjs` runs the app in headless Chromium with scripted violin-like audio as the mic: slides in Flow, Place mode's lift-and-place, and the accidental coach's note. `--shots <dir>` saves the results screens; `--url` tests a deployed copy.
 - `node test/staff.test.js` checks the treble staff: note placement, key signatures for every kind of key, accidentals (including courtesy accidentals) and ledger lines.
+- `cd mcp && npm ci && npm test` checks Claude's connector: every read tool on a fixture built with the app's own modules, and the HTTP server with a stand-in Pocket ID (tokens for another resource, another issuer, expired, or from someone outside the allowed group are refused before anything is read). With `TEST_DATABASE_URL` set to a database that has `db/migrations` applied, it also checks that the server reads only the caller's own row and cannot write.
 - `node test/curriculum.test.js` checks the Path graph (every skill can be fingered, prerequisites come first, keys need the positions claimed), its drills in both directions, the run metrics, and how skills progress.
 
 ## Files
@@ -43,6 +44,7 @@ Then open http://localhost:8765 and allow microphone access. Chrome and Safari b
 - `landing.js`: where a finger touched down, slides into a note and corrections while it's held, and Place mode tries
 - `context.js`: intonation by context (up vs down, after shifts, after frame changes), for the coach's notes, the practice log and the Piece tab
 - `staff.js`: the drill's notes on a treble staff (key signature, accidentals, ledger lines), drawn as SVG with Bravura glyph outlines (SIL Open Font License)
+- `mcp/`: Claude's connector (DECISIONS.md, 2026-12-12): `server.mjs` (HTTP, sign-in challenge, metadata), `auth.mjs` (token and group checks), `store.mjs` (reads the caller's synced state), `mcp.mjs` (the tools), `tools.mjs` (what each tool returns, using the app's modules)
 - `pitch.js`: McLeod pitch detector; the app narrows its frequency range to the current drill's notes so it doesn't jump octaves
 
 ## Sources for design claims
