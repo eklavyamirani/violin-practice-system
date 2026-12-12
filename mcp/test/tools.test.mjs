@@ -2,7 +2,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import * as T from "../tools.mjs";
-import { fixture, NOW } from "./fixture.mjs";
+import { fixture, NOW, DRILL } from "./fixture.mjs";
 
 test("overview counts what was synced and names what isn't", () => {
   const o = T.overview(fixture(), NOW);
@@ -93,4 +93,37 @@ test("note history by day and fingering", () => {
   assert.equal(h.overall.landings, 6);
   assert.deepEqual(h.byDay.map((d) => d.day), ["2026-12-09", "2026-12-12"]);
   assert.equal(T.noteHistory(fixture(), { note: "zz", now: NOW }).found, false);
+});
+
+const NEW = { title: "Shift to 3rd on A", goal: "Land C5 from A4", notes: [{ note: "A4", string: "A", finger: 0 }, { note: "C5", string: "A", finger: 1, position: 3 }] };
+
+test("add_drills adds and replaces by title, as the app's Import does, and changes nothing else", () => {
+  const before = fixture();
+  const replacement = { ...DRILL, goal: "Hear the Bb before playing it" };
+  const { doc, result } = T.addDrills(before, { text: "```json\n" + JSON.stringify({ drills: [NEW, replacement] }) + "\n```" }, NOW);
+  assert.deepEqual(result.added, ["Shift to 3rd on A"]);
+  assert.deepEqual(result.replaced, [DRILL.title]);
+  assert.equal(doc.custom.length, 2);
+  assert.equal(doc.custom.find((d) => d.title === DRILL.title).goal, "Hear the Bb before playing it");
+  assert.equal(doc.custom[1].format, "fingerboard-coach/drill@1", "stored normalized, like the app");
+  assert.equal(doc.customMeta[DRILL.title].added, before.customMeta[DRILL.title].added, "first-added time kept");
+  assert.equal(doc.customMeta[DRILL.title].updated, NOW);
+  assert.deepEqual(doc.customMeta["Shift to 3rd on A"], { added: NOW, updated: NOW });
+  for (const k of Object.keys(before)) if (k !== "custom" && k !== "customMeta") assert.deepEqual(doc[k], before[k], k);
+  assert.equal(before.custom.length, 1, "input not mutated");
+  assert.equal(T.listDrills(doc).myDrills.length, 2);
+});
+
+test("add_drills with any invalid drill adds nothing and returns the app's messages", () => {
+  const bad = { title: "Bad", notes: [{ note: "H9", string: "Q", finger: 7 }] };
+  const r = T.addDrills(fixture(), { text: JSON.stringify([NEW, bad]) }, NOW);
+  assert.equal(r.doc, undefined);
+  assert.ok(r.result.errors.length > 0);
+  assert.deepEqual(r.result.added, []);
+  assert.ok(T.addDrills(fixture(), { text: "not json" }, NOW).result.errors.length > 0);
+});
+
+test("add_drills on someone with no synced progress yet starts a doc with just the drill", () => {
+  const { doc } = T.addDrills(null, { text: JSON.stringify(NEW) }, NOW);
+  assert.deepEqual(Object.keys(doc).sort(), ["custom", "customMeta"]);
 });

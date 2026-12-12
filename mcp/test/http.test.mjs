@@ -14,7 +14,7 @@ const listen = (handler) => new Promise((ok) => { const s = http.createServer(ha
 const base = (s) => `http://127.0.0.1:${s.address().port}`;
 const quiet = { info() {}, warn() {}, error() {} };
 
-let idp, app, issuer, appUrl, keys, reads;
+let idp, app, issuer, appUrl, keys, reads, saved, docs;
 const users = { "user-1": ["platform-admins"], "user-2": ["platform-users"] };
 
 test.before(async () => {
@@ -32,7 +32,11 @@ test.before(async () => {
   });
   issuer = base(idp);
   reads = [];
-  const store = { read: async (who) => { reads.push(who); return { doc: fixture(), version: 3 }; } };
+  saved = []; docs = {};
+  const store = {
+    read: async (who) => { reads.push(who); return { doc: docs[who.sub] || fixture(), version: 3 }; },
+    update: async (who, change) => { reads.push(who); const out = await change(docs[who.sub] || fixture()); if (out.doc) { docs[who.sub] = out.doc; saved.push(who); } return out.result; },
+  };
   let settings;
   app = await listen((req, res) => handler(req, res));
   appUrl = base(app);
@@ -90,9 +94,10 @@ test("a member of the group lists and calls the tools, reading only their own pr
   const client = new Client({ name: "test", version: "1" });
   await client.connect(new StreamableHTTPClientTransport(new URL(`${appUrl}/mcp`), { requestInit: { headers: { Authorization: `Bearer ${await token()}` } } }));
   const { tools } = await client.listTools();
-  assert.deepEqual(tools.map((t) => t.name).sort(), ["get_coach_notes", "get_drill_report", "get_ear_training", "get_formats", "get_note_history",
+  assert.deepEqual(tools.map((t) => t.name).sort(), ["add_drills", "get_coach_notes", "get_drill_report", "get_ear_training", "get_formats", "get_note_history",
     "get_overview", "get_piece_reports", "get_practice_log", "get_practice_plan", "get_recent_sessions", "list_drills"]);
-  assert.ok(tools.every((t) => t.annotations.readOnlyHint === true));
+  assert.ok(tools.filter((t) => t.name !== "add_drills").every((t) => t.annotations.readOnlyHint === true), "every other tool is read-only");
+  assert.equal(tools.find((t) => t.name === "add_drills").annotations.readOnlyHint, false);
 
   const res = await client.callTool({ name: "get_drill_report", arguments: { drill: "bb approach" } });
   const report = JSON.parse(res.content[0].text);
@@ -103,4 +108,30 @@ test("a member of the group lists and calls the tools, reading only their own pr
   const bad = await client.callTool({ name: "get_note_history", arguments: { note: "Bb4", string: "X" } });
   assert.equal(bad.isError, true);
   await client.close();
+});
+
+test("add_drills saves to the caller's own progress, and a refused drill saves nothing", async () => {
+  const client = new Client({ name: "test", version: "1" });
+  await client.connect(new StreamableHTTPClientTransport(new URL(`${appUrl}/mcp`), { requestInit: { headers: { Authorization: `Bearer ${await token()}` } } }));
+  const drill = { title: "Open strings", notes: [{ note: "G3", string: "G", finger: 0 }, { note: "D4", string: "D", finger: 0 }] };
+  const ok = await client.callTool({ name: "add_drills", arguments: { text: JSON.stringify(drill) } });
+  assert.ok(!ok.isError);
+  assert.deepEqual(JSON.parse(ok.content[0].text).added, ["Open strings"]);
+  assert.deepEqual(saved.at(-1), { iss: issuer, sub: "user-1", groups: ["platform-admins"] });
+  const list = JSON.parse((await client.callTool({ name: "list_drills", arguments: {} })).content[0].text);
+  assert.ok(list.myDrills.some((d) => d.title === "Open strings"), "a later read sees it");
+
+  const n = saved.length;
+  const bad = await client.callTool({ name: "add_drills", arguments: { text: JSON.stringify({ title: "x", notes: [] }) } });
+  assert.equal(bad.isError, true);
+  assert.equal(saved.length, n);
+  await client.close();
+});
+
+test("someone outside the group cannot add drills", async () => {
+  const n = saved.length;
+  const r = await fetch(`${appUrl}/mcp`, { method: "POST", headers: { Authorization: `Bearer ${await token({}, { sub: "user-2" })}`, "Content-Type": "application/json", Accept: "application/json, text/event-stream" },
+    body: JSON.stringify({ jsonrpc: "2.0", id: 1, method: "tools/call", params: { name: "add_drills", arguments: { text: "{}" } } }) });
+  assert.equal(r.status, 401);
+  assert.equal(saved.length, n);
 });

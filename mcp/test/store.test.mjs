@@ -28,3 +28,32 @@ test("each caller reads only their own row, and never writes", { skip: !url && "
     await s.end();
   }
 });
+
+test("update saves to the caller's own row with the version it read, and redoes the change after a conflict", { skip: !url && "TEST_DATABASE_URL not set" }, async () => {
+  const s = new StateStore(url), other = new StateStore(url);
+  const a = { iss: "https://id.test", sub: "a" };
+  try {
+    const before = await s.read(a), b = await s.read({ iss: "https://id.test", sub: "b" });
+    let calls = 0;
+    const result = await s.update(a, async (doc) => {
+      calls++;
+      // The first time, a device saves in between (as a sync would): the put must conflict.
+      if (calls === 1) {
+        const cur = await other.read(a);
+        await other.update(a, (d) => ({ doc: { ...d, xp: (d.xp || 0) + 1 }, result: null }));
+        assert.equal((await other.read(a)).version, cur.version + 1);
+      }
+      return { doc: { ...doc, custom: [...(doc.custom || []), { title: "T" + calls }] }, result: { calls } };
+    });
+    assert.deepEqual(result, { calls: 2 });
+    const after = await s.read(a);
+    assert.equal(after.version, before.version + 2);
+    assert.equal(after.doc.xp, (before.doc.xp || 0) + 1, "the device's change kept");
+    assert.deepEqual(after.doc.custom.map((d) => d.title).slice(-1), ["T2"]);
+    assert.deepEqual(await s.read({ iss: "https://id.test", sub: "b" }), b, "nobody else's row touched");
+    assert.equal(await s.update(a, () => ({ result: "nothing" })), "nothing");
+    assert.equal((await s.read(a)).version, after.version, "no doc: nothing saved");
+  } finally {
+    await s.end(); await other.end();
+  }
+});

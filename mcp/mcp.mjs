@@ -1,17 +1,20 @@
-// The MCP server's tools (DECISIONS.md, 2026-12-12). Read-only: each call reads the caller's
-// synced progress afresh and answers from it with the app's own report logic (tools.mjs).
+// The MCP server's tools (DECISIONS.md, 2026-12-12). Each call reads the caller's synced progress
+// afresh and answers from it with the app's own logic (tools.mjs). All are read-only but
+// add_drills, which saves drills to My drills the way the app's Import does.
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { z } from "zod";
 import * as T from "./tools.mjs";
 
 const READ = { readOnlyHint: true, idempotentHint: true, openWorldHint: false };
+const WRITE = { readOnlyHint: false, destructiveHint: true, idempotentHint: true, openWorldHint: false };
 const json = (v) => ({ content: [{ type: "text", text: JSON.stringify(v) }] });
 
-// loadDoc(): the caller's progress document (or null); now(): the current time in ms
-export function buildServer({ loadDoc, now = Date.now }) {
+// loadDoc(): the caller's progress document (or null); updateDoc(change): runs change(doc) ->
+// { doc, result } on the latest document, saves doc and returns result; now(): the time in ms
+export function buildServer({ loadDoc, updateDoc, now = Date.now }) {
   const server = new McpServer(
     { name: "fingerboard-coach", version: "1.0.0" },
-    { instructions: "The player's violin practice from the Fingerboard Coach app: drill runs scored note by note, the app's coach notes, imported drills, piece recordings, the practice plan and ear training. Start with get_overview. Intonation is in cents (+ sharp, − flat) where the finger first landed. To suggest a drill or a plan, write it in the format from get_formats; the player imports it in the app. Times are the player's local time." },
+    { instructions: "The player's violin practice from the Fingerboard Coach app: drill runs scored note by note, the app's coach notes, imported drills, piece recordings, the practice plan and ear training. Start with get_overview. Intonation is in cents (+ sharp, − flat) where the finger first landed. To give the player a drill, write it in the drill format from get_formats and add it with add_drills; it shows in My drills on their devices after the next sync. A practice plan is written in the plan format from get_formats and the player imports it in the app. Times are the player's local time." },
   );
   const tool = (name, description, inputSchema, run) =>
     server.registerTool(name, { description, inputSchema, annotations: READ }, async (args) => json(run(await loadDoc(), args || {}, now())));
@@ -80,6 +83,17 @@ export function buildServer({ loadDoc, now = Date.now }) {
       days: z.number().int().min(1).max(90).optional().describe("Default 90"),
     },
     (doc, a, t) => T.noteHistory(doc, { ...a, now: t }));
+
+  server.registerTool("add_drills", {
+    description: "Add drills to the player's My drills, exactly as the app's My drills → Import does: the text is validated with the app's own check (any error: nothing is added), and a drill with the same title as one already there replaces it (its runs and medals stay). Write drills in the format from get_formats. They appear on the player's devices at the next sync.",
+    inputSchema: {
+      text: z.string().min(2).max(200000).describe("One drill, a list of drills, or {\"drills\": [...]}, as JSON in the drill format (the same text the player would paste into Import)"),
+    },
+    annotations: WRITE,
+  }, async (args) => {
+    const r = await updateDoc((doc) => T.addDrills(doc, args, now()));
+    return { ...json(r), ...(r.errors && r.errors.length ? { isError: true } : {}) };
+  });
 
   return server;
 }

@@ -58,7 +58,7 @@ export function createApp({ settings, access, store, log = console }) {
       if (req.method !== "POST") return send(res, 405, { jsonrpc: "2.0", error: { code: -32000, message: "Method not allowed." }, id: null }, { Allow: "POST" });
 
       const body = await readJson(req);
-      const server = buildServer({ loadDoc: async () => (await store.read(who)).doc });
+      const server = buildServer({ loadDoc: async () => (await store.read(who)).doc, updateDoc: (change) => store.update(who, change) });
       const transport = new StreamableHTTPServerTransport({ sessionIdGenerator: undefined, enableJsonResponse: true });
       res.on("close", () => { transport.close(); server.close(); });
       await server.connect(transport);

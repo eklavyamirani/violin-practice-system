@@ -26,9 +26,15 @@
     (p.length === 3 && p[0] === "notes" && (p[2] === "n" || p[2] === "wrong")) ||
     (p.length === 4 && p[0] === "planLog" && p[2] === "secs"); // practice plan: seconds per step and day
   const recordId = (x) => (isObj(x) ? (x.id !== undefined ? "id:" + x.id : x.t !== undefined ? "t:" + x.t : undefined) : undefined);
+  // Imported drills (DB.custom) have neither id nor t; the app keeps one per title (addCustomDrill),
+  // so they merge by title: a drill added on one device (or by Claude's add_drills) is kept when
+  // the other device changed its drills too (DECISIONS.md, 2026-12-12).
+  const titleId = (x) => (isObj(x) && typeof x.title === "string" ? "title:" + x.title : recordId(x));
+  const idFor = (path) => (path.length === 1 && path[0] === "custom" ? titleId : recordId);
 
   function mergeLists(base, a, b, path) {
     const all = [...a, ...b];
+    const recordId = idFor(path);
     // Plain lists (e.g. a note's last 20 landings): this device's wins.
     if (!all.every((x) => recordId(x) !== undefined)) return a;
     const index = (l) => new Map((l || []).map((x) => [recordId(x), x]));

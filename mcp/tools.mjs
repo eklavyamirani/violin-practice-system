@@ -1,4 +1,5 @@
-// What Claude can read over MCP (DECISIONS.md, 2026-12-12). Pure functions over the synced
+// What Claude can read over MCP, and the one change it can make: adding drills (DECISIONS.md,
+// 2026-12-12). Pure functions over the synced
 // progress document (sync.js: the app's localStorage DB without its per-device keys), so the
 // tests need no database. They reuse the app's own modules, so a report here is the same
 // report the app's "Copy … for Claude" buttons produce.
@@ -202,7 +203,33 @@ export function drillReport(doc, { drill }) {
 
 // ------------------------------------------------------------------ get_formats
 export function formats() {
-  return { drillFormat: DrillIO.FORMAT_DOC, planFormat: PlanIO.FORMAT_DOC, howToUse: "The player imports a drill in My drills → Import and a plan in the Plan tab → Import, by pasting the JSON." };
+  return { drillFormat: DrillIO.FORMAT_DOC, planFormat: PlanIO.FORMAT_DOC, howToUse: "Add a drill with add_drills (or the player pastes it in My drills → Import). The player imports a plan in the Plan tab → Import, by pasting the JSON." };
+}
+
+// ------------------------------------------------------------ add_drills
+// The app's My drills → Import (index.html importDrills / addCustomDrill): DrillIO.parseImport
+// validates the text exactly as the app does, any error means nothing is added, and each drill
+// replaces the one with the same title or is added, with customMeta's added/updated times.
+// Works on the raw document (not normalize's copy), so nothing else in it changes. Returns
+// { doc } to save, or no doc when nothing changes, and { result } for Claude.
+export function addDrills(doc, { text }, now) {
+  const r = DrillIO.parseImport(text);
+  if (r.errors.length) {
+    return { result: { added: [], replaced: [], errors: r.errors, warnings: r.warnings, note: "Nothing was added. Fix the errors (get_formats has the drill format) and call add_drills again." } };
+  }
+  const d = structuredClone(doc && typeof doc === "object" ? doc : {});
+  if (!Array.isArray(d.custom)) d.custom = [];
+  if (!d.customMeta || typeof d.customMeta !== "object" || Array.isArray(d.customMeta)) d.customMeta = {};
+  const added = [], replaced = [];
+  for (const drill of r.drills) {
+    const i = d.custom.findIndex((c) => c && c.title === drill.title);
+    if (i >= 0) { d.custom[i] = drill; replaced.push(drill.title); } else { d.custom.push(drill); added.push(drill.title); }
+    d.customMeta[drill.title] = { added: (d.customMeta[drill.title] || {}).added || now, updated: now };
+  }
+  return {
+    doc: d,
+    result: { added, replaced, warnings: r.warnings, note: "Saved to the player's synced progress. The drills appear in My drills on each device at its next sync (on opening the app, or a few seconds after practising)." },
+  };
 }
 
 // ------------------------------------------------------------ get_piece_reports
