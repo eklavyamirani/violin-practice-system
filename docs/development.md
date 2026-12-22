@@ -34,6 +34,10 @@ Then open http://localhost:8765 and allow microphone access. Chrome and Safari b
 - `cd mcp && npm ci && npm test` checks Claude's connector: every tool on a fixture built with the app's own modules (`add_drills` adds and replaces by title like the app's Import, and saves nothing if any drill is invalid), and the HTTP server with a stand-in Pocket ID (tokens for another resource, another issuer, expired, or from someone outside the allowed group are refused before anything is read). With `TEST_DATABASE_URL` set to a database that has `db/migrations` applied, it also checks that the server reads and writes only the caller's own row, cannot write in a read, and redoes an added drill when a device saved in between.
 - `node test/curriculum.test.js` checks the Path graph (every skill can be fingered, prerequisites come first, keys need the positions claimed), its drills in both directions, the run metrics, and how skills progress.
 
+## The README's clip
+
+`demo/loop-clip.sh` records `docs/media/loop.gif` from the app, with scripted playing. Give it WAV recordings of a real violin (`TAKE_BEFORE`, `TAKE_DRILL`, `TAKE_AFTER`) and it records the same clip with those instead; the script's header says what to play.
+
 ## Files
 
 - `index.html`: the app (UI, drills, scoring, progress)
