@@ -580,7 +580,7 @@ main { max-width: 1280px; margin: 0 auto; padding: 1rem; }
       </div>
     </div>
     <div id="pcReport"></div>
-    <div class="card" style="margin-top:1rem"><h3>Past performances</h3><div id="pcHistory"></div></div>
+    <div class="card" style="margin-top:1rem"><h3>Past performances</h3><div id="pcHistory"></div><p class="muted small" id="pcSpace"></p></div>
   </section>
 
   <!-- EAR -->
@@ -790,6 +790,7 @@ window.addEventListener("error", (e) => {
 <script src="fix.js"></script>
 <script src="plan.js"></script>
 <script src="piece.js"></script>
+<script src="takes.js"></script>
 <script src="works.js"></script>
 <script src="score.js"></script>
 <script src="rhythm.js"></script>
@@ -1923,7 +1924,7 @@ function tempoTips(r, res) {
 }
 
 // ---------- Piece mode ----------
-let piece = null, pieceAudioURL = null;
+let piece = null, pieceAudioURL = null, pieceAudioOf = null; // the recording loaded, and whose it is
 const pcS = () => (DB.settings.piece ||= { title: "", key: "", tol: 15, metro: false, bpm: 80, bar: 4, sub: 2 });
 const PIECE_RANGE = { lowHz: 196, min: 175, max: 2700, hp: 150, key: "piece" }; // all four strings
 function pieceKey() {
@@ -1938,6 +1939,7 @@ function pieceKey() {
 const pieceNoteName = () => { const k = pieceKey(); return k ? k.noteName : (m) => ["C", "C♯", "D", "E♭", "E", "F", "F♯", "G", "A♭", "A", "B♭", "B"][((m % 12) + 12) % 12] + (Math.floor(m / 12) - 1); };
 
 async function startPiece() {
+  stopThenNow(); if ($("#pcAudio")) $("#pcAudio").pause(); // or the microphone hears the last performance
   if (!(await startAudio())) return;
   if (run) stopRun();
   if (fix) stopFix(null);
@@ -1954,7 +1956,7 @@ async function startPiece() {
   try {
     const dest = ctx.createMediaStreamDestination();
     inputNode.connect(dest);
-    piece.rec = new MediaRecorder(dest.stream);
+    piece.rec = new MediaRecorder(dest.stream, { audioBitsPerSecond: 96000 }); // the browser's own format (WebM/Opus in Chrome, MP4/AAC in Safari), about 0.7 MB a minute
     const chunks = (piece.chunks = []);
     piece.rec.ondataavailable = (e) => e.data.size && chunks.push(e.data); // the last chunk arrives after stopPiece clears `piece`
     piece.rec.start(1000);
@@ -1976,9 +1978,10 @@ function stopPiece() {
   $("#pcStart").hidden = false; $("#pcStop").hidden = true;
   $("#pcClock").classList.remove("rec");
   $("#pcStatus").textContent = "Analysing…";
-  const finish = (audioURL) => {
+  const finish = (blob) => {
+    const audioURL = blob && URL.createObjectURL(blob);
     if (pieceAudioURL) URL.revokeObjectURL(pieceAudioURL);
-    pieceAudioURL = audioURL;
+    pieceAudioURL = audioURL; pieceAudioOf = null;
     // leading and trailing silence isn't part of the performance
     const voiced = p.frames.filter((f) => f.m !== null);
     if (voiced.length < 10) { $("#pcStatus").textContent = "No notes heard. Check the mic and try again."; return; }
@@ -1989,14 +1992,20 @@ function stopPiece() {
     const report = PieceIO.buildReport(a, { t0, date: Date.now(), title: p.title, keyName: p.key && p.key.name, a4: DB.settings.a4, tol: p.tol, metronome: p.metro, previous, name: pieceNoteName() });
     // the recording starts a little before t0; remember the offset for playback
     const entry = { id: Date.now(), audioOffset: (t0 - (p.recStart || t0)) / 1000, report };
-    DB.pieces = [entry, ...(DB.pieces || [])].slice(0, 10);
+    pieceAudioOf = entry.id;
+    DB.pieces = PieceIO.keep([entry, ...(DB.pieces || [])]);
     save();
     $("#pcStatus").textContent = "Done. See the report below.";
+    // Older recordings go first, so a nearly full browser has room for the new one
+    if (blob) Takes.prune(DB.pieces.map((x) => x.id)).then(() => Takes.put(entry.id, blob)).then((ok) => {
+      if (!ok) $("#pcStatus").textContent = "Done, but the recording couldn't be saved: this browser is out of space or doesn't allow it. You can listen until you leave the page.";
+      renderPieceHistory(); renderThenNow(entry);
+    });
     renderPieceReport(entry, audioURL);
     renderPieceHistory();
   };
   if (p.rec && p.rec.state !== "inactive") {
-    p.rec.onstop = () => { try { p.recDest && inputNode.disconnect(p.recDest); } catch (e) {} finish(p.chunks.length ? URL.createObjectURL(new Blob(p.chunks, { type: p.rec.mimeType })) : null); };
+    p.rec.onstop = () => { try { p.recDest && inputNode.disconnect(p.recDest); } catch (e) {} finish(p.chunks.length ? new Blob(p.chunks, { type: p.rec.mimeType }) : null); };
     p.rec.stop();
   } else finish(null);
 }
@@ -2097,7 +2106,8 @@ function renderPieceReport(entry, audioURL) {
     <div class="row" style="justify-content:space-between;margin:0 0 .6rem"><h2 style="margin:0">${esc(r.title || "Your performance")} <span class="muted" style="font-size:.9rem;font-weight:400">${new Date(r.date).toLocaleString()}${r.key ? " · " + esc(r.key) : ""}</span></h2>
       <div class="row" style="margin:0"><button class="btn ghost" id="pcCopy">📋 Copy report for Claude</button><button class="btn ghost" id="pcSave">⬇ Report</button></div></div>
     <div class="tiles">${tiles.map(([v, l]) => `<div class="card tile"><div class="v">${v}</div><div class="l">${l}</div></div>`).join("")}</div>
-    ${audioURL ? `<audio id="pcAudio" controls src="${audioURL}"></audio>` : `<p class="muted small">The recording itself isn't kept after you leave the page; the analysis is.</p>`}
+    ${audioURL ? `<audio id="pcAudio" controls src="${audioURL}"></audio>` : `<p class="muted small">There's no recording of this performance on this device.</p>`}
+    <div id="pcThenNow"></div>
     <h3>Every note${audioURL ? " (click one to hear it)" : ""}</h3>
     <div class="pcscroll" id="pcScroll"><svg viewBox="0 0 ${W} ${H}" width="${W}">${roll}</svg>${timingSvg ? `<svg viewBox="0 0 ${W} ${TH}" width="${W}" style="height:${TH}px">${timingSvg}</svg>` : ""}</div>
     <div class="pccols">
@@ -2113,16 +2123,66 @@ function renderPieceReport(entry, audioURL) {
     let stopAt = null;
     const playFrom = (sec) => { audio.currentTime = Math.max(0, sec + entry.audioOffset - 1); audio.play(); clearTimeout(stopAt); stopAt = setTimeout(() => audio.pause(), 3500); };
     $("#pcReport").querySelectorAll("[data-t]").forEach((el) => (el.onclick = () => playFrom(+el.dataset.t)));
+    audio.onplay = () => { const b = $('#pcThenNow [data-tn="stop"]'); if (b && !b.hidden) b.click(); };
+    // Chrome's recordings don't say how long they are until they've been read to the end once
+    audio.onloadedmetadata = () => { if (audio.duration === Infinity) { audio.ontimeupdate = () => { audio.ontimeupdate = null; audio.currentTime = 0; }; audio.currentTime = 1e7; } };
   }
+  renderThenNow(entry);
 }
+
+// Then and now: an earlier performance of the same piece, then this one. One player for both, loaded before the press,
+// because iPhone and iPad only let a sound start from the press itself.
+let thenNow = null;
+function stopThenNow() { if (thenNow) { thenNow.audio.pause(); thenNow.urls.forEach((u) => URL.revokeObjectURL(u)); thenNow = null; } }
+async function renderThenNow(entry, pick) {
+  stopThenNow();
+  const box = $("#pcThenNow"), r = entry.report;
+  if (!box) return;
+  await Takes.open();
+  const older = Takes.has(entry.id) && r.title ? (DB.pieces || []).filter((x) => x !== entry && x.report.title === r.title && x.report.date < r.date && Takes.has(x.id)) : [];
+  if (!older.length) { if (box.isConnected) box.innerHTML = ""; return; }
+  const then = older.find((x) => x.id === pick) || older[older.length - 1], day = (x) => new Date(x.report.date).toLocaleDateString(undefined, { day: "numeric", month: "short", ...(older.some((o) => dayKey(new Date(o.report.date)) === dayKey(new Date(r.date))) ? { hour: "numeric", minute: "2-digit" } : {}) });
+  const blobs = await Promise.all([then, entry].map((x) => Takes.get(x.id)));
+  if (!box.isConnected || blobs.some((b) => !b)) return;
+  stopThenNow(); // another render may have finished meanwhile
+  const T = (thenNow = { audio: new Audio(), urls: blobs.map((b) => URL.createObjectURL(b)), at: -1, secs: Infinity });
+  T.audio.src = T.urls[0];
+  box.innerHTML = `<h3>Then and now</h3><div class="row" style="margin:0 0 .8rem;align-items:center">${older.length > 1 ? `<select id="tnPick" class="textin" style="width:auto;margin:0" aria-label="Earlier performance">${older.map((x) => `<option value="${x.id}" ${x === then ? "selected" : ""}>${escapeHTML(day(x))}</option>`).join("")}</select>` : `<b>${escapeHTML(day(then))}</b>`}<span>then <b>${escapeHTML(day(entry))}</b></span>
+    <button class="btn ghost" data-tn="30">▶ 30 seconds of each</button><button class="btn ghost" data-tn="all">▶ All of each</button><button class="btn ghost" data-tn="stop" hidden>■ Stop</button><span class="muted small" id="tnNow" role="status"></span></div>`;
+  const pair = [then, entry], show = (on) => { box.querySelectorAll("[data-tn]").forEach((b) => (b.hidden = (b.dataset.tn === "stop") !== on)); $("#tnNow").textContent = on ? `Playing ${day(pair[T.at])}` : ""; };
+  const play = (i) => {
+    if (i > 1) { T.at = -1; return show(false); }
+    T.at = i;
+    const from = Math.max(0, pair[i].audioOffset - 0.3);
+    if (T.audio.src !== T.urls[i]) T.audio.src = T.urls[i];
+    T.end = from + T.secs;
+    T.from = from; T.audio.currentTime = from;
+    T.audio.play().catch(() => { T.at = -1; show(false); $("#tnNow").textContent = "This browser can't play that recording."; });
+    show(true);
+  };
+  T.audio.onloadedmetadata = () => { if (T.at >= 0 && T.audio.currentTime < T.from - 0.05) T.audio.currentTime = T.from; }; // where a start set before loading was ignored
+  T.audio.onended = () => T.at >= 0 && play(T.at + 1);
+  T.audio.ontimeupdate = () => { if (T.at >= 0 && T.audio.currentTime >= T.end) { T.audio.pause(); play(T.at + 1); } };
+  box.onclick = (e) => {
+    const b = e.target.closest("[data-tn]");
+    if (!b) return;
+    if (b.dataset.tn === "stop") { T.audio.pause(); return play(2); }
+    const main = $("#pcAudio"); if (main) main.pause();
+    T.secs = b.dataset.tn === "all" ? Infinity : +b.dataset.tn;
+    play(0);
+  };
+  if ($("#tnPick")) $("#tnPick").onchange = (e) => renderThenNow(entry, +e.target.value);
+}
+const megabytes = (n) => (n < 1e5 ? `${Math.max(1, Math.round(n / 1000))} KB` : `${(n / 1e6).toFixed(1)} MB`);
 
 function renderPieceHistory() {
   const list = DB.pieces || [];
   $("#pcHistory").innerHTML = list.length ? list.map((x) => {
     const r = x.report;
-    return `<div class="drow" data-id="${x.id}"><div><div class="nm">${escapeHTML(r.title || "Untitled")}</div><div class="sub">${new Date(r.date).toLocaleString()} · ${r.summary.notes} note${r.summary.notes === 1 ? "" : "s"} · ${r.summary.inTunePct ?? "—"}% in tune${summaryTiming(r.timing) ? " · " + summaryTiming(r.timing) : ""}</div></div>
-      <div class="acts"><button data-act="view">View</button><button data-act="copy">📋 Copy report</button><button class="del" data-act="del">Delete</button></div></div>`;
+    return `<div class="drow" data-id="${x.id}"><div><div class="nm">${escapeHTML(r.title || "Untitled")}</div><div class="sub">${new Date(r.date).toLocaleString()} · ${r.summary.notes} note${r.summary.notes === 1 ? "" : "s"} · ${r.summary.inTunePct ?? "—"}% in tune${summaryTiming(r.timing) ? " · " + summaryTiming(r.timing) : ""}${Takes.has(x.id) ? ` · 🔈 ${megabytes(Takes.size(x.id))}` : ""}</div></div>
+      <div class="acts"><button data-act="view">${Takes.has(x.id) ? "▶ Listen" : "View"}</button>${Takes.has(x.id) ? `<button data-act="wipe" title="Keeps the analysis">Delete recording</button>` : ""}<button data-act="copy">📋 Copy report</button><button class="del" data-act="del">Delete</button></div></div>`;
   }).join("") : `<p class="muted small">Your recorded performances will appear here.</p>`;
+  $("#pcSpace").textContent = Takes.count() ? `${Takes.count()} recording${Takes.count() === 1 ? "" : "s"} on this device, ${megabytes(Takes.total())}. They aren't synced or in the progress file, and clearing the browser's data deletes them.` : "";
 }
 
 function syncPieceUI() {
@@ -3893,6 +3953,7 @@ document.querySelectorAll("#earSrcSeg button").forEach((b) => (b.onclick = () =>
 document.querySelectorAll("#earSpeedSeg button").forEach((b) => (b.onclick = () => { DB.settings.earDur = +b.dataset.v; save(); renderEar(); }));
 $("#earVib").onchange = (e) => { DB.settings.earVib = e.target.checked; save(); };
 EarLib.open().then(() => renderEar());
+Takes.open().then(() => renderPieceHistory());
 
 function renderAll() {
   renderConfig();
@@ -3959,9 +4020,10 @@ document.addEventListener("click", (e) => {
   else if (e.target.closest("[data-tunestop]")) { calib = null; renderIdle(); setMsg("Press Start (or Space) when you're ready."); }
 });
 $("#resetBtn").onclick = () => {
-  if (!confirm("Erase all medals, XP, streak and note history?")) return;
+  if (!confirm(`Erase all medals, XP, streak and note history?${Takes.count() ? " Your piece recordings go too." : ""}`)) return;
   if (fix) stopFix(null);
   const s = DB.settings; DB = defaults(); DB.settings = s; save(); renderAll();
+  stopThenNow(); $("#pcReport").innerHTML = ""; Takes.prune([]).then(() => renderPieceHistory());
 };
 $("#backupSave").onclick = () => download(`fingerboard-coach-progress-${dayKey()}.json`, JSON.stringify(Sync.backup(DB, Date.now())));
 $("#backupLoad").onchange = async (e) => {
@@ -4016,14 +4078,21 @@ document.querySelectorAll("#pcBarSeg button").forEach((b) => (b.onclick = () => 
 document.querySelectorAll("#pcSubSeg button").forEach((b) => (b.onclick = () => pcSet("sub", +b.dataset.v)));
 $("#pcStart").onclick = startPiece;
 $("#pcStop").onclick = stopPiece;
-$("#pcHistory").onclick = (e) => {
+$("#pcHistory").onclick = async (e) => {
   const b = e.target.closest("button"), row = e.target.closest(".drow");
   if (!b || !row) return;
   const entry = (DB.pieces || []).find((x) => String(x.id) === row.dataset.id);
   if (!entry) return;
-  if (b.dataset.act === "view") { renderPieceReport(entry, entry === DB.pieces[0] ? pieceAudioURL : null); $("#pcReport").scrollIntoView({ behavior: "smooth" }); }
+  if (b.dataset.act === "view") {
+    const blob = await Takes.get(entry.id);
+    if (blob) { if (pieceAudioURL) URL.revokeObjectURL(pieceAudioURL); pieceAudioURL = URL.createObjectURL(blob); pieceAudioOf = entry.id; }
+    renderPieceReport(entry, pieceAudioOf === entry.id ? pieceAudioURL : null); $("#pcReport").scrollIntoView({ behavior: "smooth" });
+  }
+  // What's open may be what was deleted: show it again without its recording
+  const reopen = () => { if (pieceAudioOf === entry.id) { URL.revokeObjectURL(pieceAudioURL); pieceAudioURL = pieceAudioOf = null; } if ($("#pcReport .pcrep")) { stopThenNow(); $("#pcReport").innerHTML = ""; } renderPieceHistory(); };
+  if (b.dataset.act === "wipe" && confirm("Delete this recording from this device? The analysis stays.")) { if (await Takes.del([entry.id])) reopen(); }
   if (b.dataset.act === "copy") copyText(JSON.stringify(entry.report, null, 2), b);
-  if (b.dataset.act === "del" && confirm("Delete this performance?")) { DB.pieces = DB.pieces.filter((x) => x !== entry); save(); renderPieceHistory(); }
+  if (b.dataset.act === "del" && confirm(`Delete this performance${Takes.has(entry.id) ? " and its recording" : ""}?`)) { DB.pieces = DB.pieces.filter((x) => x.id !== entry.id); save(); await Takes.del([entry.id]); reopen(); }
 };
 
 $("#planFormatDoc").textContent = PlanIO.FORMAT_DOC;

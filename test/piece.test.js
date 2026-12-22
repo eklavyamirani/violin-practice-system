@@ -100,5 +100,15 @@ check("silence", P.analyze([{ t: 0, m: null, rms: 0 }, { t: 16, m: null, rms: 0 
   check("report carries context", P.buildReport(b, { t0: 1000, date: 0, a4: 440, tol: 15 }).context.afterOutOfKey[0].note === "F5");
 }
 
+// Which performances are kept: the newest ten, but the first of a piece stays for "then and now"
+{
+  const x = (id, title) => ({ id, report: { title } }), ids = (l) => l.map((e) => e.id).join();
+  const many = Array.from({ length: 11 }, (_, i) => x(11 - i, "A"));
+  check("the first performance outlives the second", ids(P.keep(many)) === "11,10,9,8,7,6,5,4,3,1", ids(P.keep(many)));
+  check("untitled ones just age out", ids(P.keep(many.map((e) => x(e.id, "")))) === "11,10,9,8,7,6,5,4,3,2");
+  check("the newest is always kept", P.keep([x(3, "C"), x(2, "B"), x(1, "A")], 2)[0].id === 3 && P.keep([x(3, "C"), x(2, "B"), x(1, "A")], 2).length === 2);
+  check("few enough: unchanged", ids(P.keep(many.slice(0, 4))) === "11,10,9,8");
+}
+
 console.log(fails ? `${fails} failures` : "all pass");
 process.exit(fails ? 1 : 0);

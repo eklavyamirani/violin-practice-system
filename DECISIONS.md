@@ -20,6 +20,13 @@ request of its own. Format:
 - Revisit if: <what would change the answer>
 ```
 
+## 2026-12-21 · Piece recordings are kept on the device, next to their analyses
+- Decided by: the owner: issue #17, approved on 2026-11-19, and "I agree with your suggestions, go ahead and implement them" on 2026-12-21. Details: an agent session, on the owner's behalf.
+- Decision: the audio of the performances in `DB.pieces` (at most 10) is kept in its own IndexedDB database (`takes.js`), in the browser's own recording format at about 96 kbit/s. It is never synced or exported, like the Ear tab's recordings. Then and now plays an earlier performance of the same piece, then this one.
+- Decision: when the ten are full, the first performance of each of the last four pieces is the last to go (`PieceIO.keep`). With plain newest-first, a player who records daily would lose the "then" within two weeks.
+- Rejected: syncing recordings, because the owner's rule is that audio stays on the device. Scoring one performance against the other in Then and now: it is for listening; the reports already have the numbers.
+- Revisit if: recordings vanish in Safari (it may clear a site's storage after long disuse), or the owner wants to share one with a teacher.
+
 ## 2026-12-21 · The piece being learned is the home view, and music is searched, never fetched
 - Decided by: the owner, on 2026-12-21: "I want to be able to add support for searching music without needing to take pictures", and, to making the piece the home view, "I agree with your suggestions, go ahead and implement them". How it is built: an agent session, on the owner's behalf.
 - Decision: a piece (`DB.works`, format `fingerboard-coach/piece@1`, `works.js`) is an ordered list of passages holding drill titles. The drills live in My drills, so medals, reports and the practice log need nothing new. It syncs by `id`. It is not `DB.pieces`, which are recordings.

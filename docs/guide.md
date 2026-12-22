@@ -166,7 +166,10 @@ Record yourself playing a whole piece; you don't need to enter the music. The ap
 
 - **Intonation:** each note against the nearest equal-tempered pitch, measured on the steady middle of the note (vibrato is measured at its centre). It also lists notes that are consistently sharp or flat, and notes outside the key if you pick one. With a key, it compares the notes after an out-of-key note with the same notes elsewhere, and the same notes going up and coming down (see *When it goes off*).
 - **Timing:** with the metronome on, each note against the click grid (beat, half, triplet or quarter beat) and any drift ahead of or behind the click. With it off, your own pulse, how steady it was, and the stretches where you sped up or slowed down.
-- **Moments to check**, each with a ▶ button that plays that spot of the recording. The analysis is kept (the last 10 performances), but the audio only lasts until you leave the page.
+- **Moments to check**, each with a ▶ button that plays that spot of the recording. They work on kept performances too.
+- **Recordings are kept** with their analyses: the last 10 performances, on this device. When the list is full the oldest goes, except that the first performance of each of the last four pieces stays as long as it can. **▶ Listen** under *Past performances* opens one again.
+- **Then and now:** when an earlier performance with the same name is on the device, the report offers to play it and then this one, 30 seconds of each or all of each. It starts with the earliest; pick another from the list.
+- The space the recordings use is shown under the list (roughly 0.7 MB a minute). **Delete recording** keeps the analysis; **Delete** removes both. Recordings are never synced and aren't in the progress file, and clearing the browser's data deletes them, so save one you want for good in another app as well.
 - **📋 Copy report for Claude**, to talk through the performance and get drills for the weak spots.
 
 Calibrate timing once in the metronome panel of this tab. It listens across all four strings, so it has its own calibration, separate from Tempo mode's.

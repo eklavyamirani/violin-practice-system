@@ -29,6 +29,7 @@ Then open http://localhost:8765 and allow microphone access. Chrome and Safari b
 - `node test/works.test.js` checks the piece format, saving a piece, where each passage stands, the three-step session, and that a piece added on another device survives a sync.
 - `node test/score.test.js` checks reading MusicXML, `.mxl` and MIDI into passages (ties, chords, voices, pickups, 6/8, triplets, spelling, fingerings), and that the app accepts every drill made. All its music is made up.
 - `node demo/test/piece-home.mjs` runs My piece end to end: the search link, opening a score file, the session's steps, a reload, deleting, and a piece arriving with a sync. `--shots <dir>` saves the screens.
+- `node demo/test/recordings.mjs` runs kept piece recordings end to end: two performances recorded, a reload, ▶ on a kept one, Then and now, and deleting. `--shots <dir>` saves the report.
 - `node test/staff.test.js` checks the treble staff: note placement, key signatures for every kind of key, accidentals (including courtesy accidentals) and ledger lines.
 - `cd mcp && npm ci && npm test` checks Claude's connector: every tool on a fixture built with the app's own modules (`add_drills` adds and replaces by title like the app's Import, and saves nothing if any drill is invalid), and the HTTP server with a stand-in Pocket ID (tokens for another resource, another issuer, expired, or from someone outside the allowed group are refused before anything is read). With `TEST_DATABASE_URL` set to a database that has `db/migrations` applied, it also checks that the server reads and writes only the caller's own row, cannot write in a read, and redoes an added drill when a device saved in between.
 - `node test/curriculum.test.js` checks the Path graph (every skill can be fingered, prerequisites come first, keys need the positions claimed), its drills in both directions, the run metrics, and how skills progress.
@@ -41,6 +42,7 @@ Then open http://localhost:8765 and allow microphone access. Chrome and Safari b
 - `fix.js`: the Watch line (which note in a drill keeps landing off) and Fix this note / Fix this progression (sets, breaks, the fix log); repetitions are judged with `landing.js`
 - `plan.js`: practice plan format (documentation, validation), session rotation, calendar, streak and report days
 - `drills.js`: custom drill format (documentation, validation, import/export)
+- `takes.js`: piece recordings kept on the device (IndexedDB), apart from the synced progress
 - `works.js`: pieces being learned: the format (documentation, validation), saving, where each passage stands and the short session
 - `score.js`: reads MusicXML, `.mxl` and MIDI files into a piece: notes, passages, fingerings
 - `curriculum.js`: Path mode (skill graph, drills per skill and direction, run metrics and pass criteria, tempo, mastery and review, what to practise next)
