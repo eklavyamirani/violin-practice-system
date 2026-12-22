@@ -74,6 +74,10 @@
   }
   const spotKey = (l) => `${midiOf(l.note)}${l.string}`;
 
+  // One yardstick for every run, whatever medal it aimed for: inTuneRate is measured against the run's own tolerance,
+  // so it drops when the target tightens from ±25¢ to ±15¢ even if the playing is the same.
+  const FIXED_TOL = 15;
+  const withinFixed = (l) => l.cents !== null && l.cents !== undefined && !l.wrongNoteFirst && Math.abs(l.cents) <= FIXED_TOL;
   // Landings → how they went. Missed notes (tempo runs) count as not in tune but have no cents.
   function agg(ls) {
     if (!ls.length) return null;
@@ -83,6 +87,7 @@
       avgCents: r1(mean(heard.map((l) => l.cents))),
       avgAbsCents: r1(mean(heard.map((l) => Math.abs(l.cents)))),
       inTuneRate: r2(ls.filter((l) => l.inTune).length / ls.length),
+      within15Rate: r2(ls.filter(withinFixed).length / ls.length),
       wrongNoteRate: r2(ls.filter((l) => l.wrongNoteFirst).length / ls.length),
     };
   }
@@ -90,10 +95,29 @@
   const badness = (a) => (a.avgAbsCents === null ? 40 : a.avgAbsCents) + (1 - a.inTuneRate) * 20;
   function trend(a, b) {
     if (!a || !b || a.landings < 3 || b.landings < 3) return null;
-    const dIn = b.inTuneRate - a.inTuneRate, dAbs = (b.avgAbsCents ?? 40) - (a.avgAbsCents ?? 40);
+    const dIn = b.within15Rate - a.within15Rate, dAbs = (b.avgAbsCents ?? 40) - (a.avgAbsCents ?? 40);
     if (dIn >= 0.1 || dAbs <= -3) return dIn <= -0.1 || dAbs >= 3 ? "mixed" : "better";
     if (dIn <= -0.1 || dAbs >= 3) return "worse";
     return "steady";
+  }
+  // This run against the last few of the same drill in the same mode (tempo runs: at the same tempo), so a run can be
+  // read as closer or not, apart from whether it passed. Open strings are left out: they show the tuning, not the hand.
+  // log: records, newest first; rec: the run just played. → null with nothing to compare, else
+  // { runs, before, now (average miss in cents), tighter (this run's tolerance is smaller than the last one's), change: "closer" | "same" | "further", best: { note, string, before, now } | null }
+  const COMPARE_RUNS = 5, CLOSER_CENTS = 1.5, SPOT_CENTS = 5;
+  function compare(log, rec) {
+    const prev = log.filter((r) => r.t < rec.t && r.key === rec.key && r.mode === rec.mode && (r.bpm || null) === (rec.bpm || null) && (r.per || null) === (rec.per || null))
+      .sort((a, b) => b.t - a.t).slice(0, COMPARE_RUNS);
+    const placed = (rs) => rs.flatMap((r) => r.notes.map(fromTuple)).filter((l) => l.position && l.cents !== null && l.cents !== undefined && !l.wrongNoteFirst);
+    const was = placed(prev), is = placed([rec]);
+    if (!was.length || !is.length) return null;
+    const miss = (ls) => mean(ls.map((l) => Math.abs(l.cents))), before = miss(was), now = miss(is), d = before - now;
+    const old = groupBy(was, spotKey);
+    const best = [...groupBy(is, spotKey)].filter(([k]) => old.has(k) && old.get(k).length >= 2)
+      .map(([k, v]) => ({ note: v[0].note, string: v[0].string, before: r1(mean(old.get(k).map((l) => l.cents))), now: r1(mean(v.map((l) => l.cents))), gain: miss(old.get(k)) - miss(v) }))
+      .filter((x) => x.gain >= SPOT_CENTS && Math.abs(x.before) - Math.abs(x.now) >= SPOT_CENTS).sort((a, b) => b.gain - a.gain)[0] || null;
+    return { runs: prev.length, before: r1(before), now: r1(now), tighter: prev[0].tol > rec.tol, change: d >= CLOSER_CENTS ? "closer" : d <= -CLOSER_CENTS ? "further" : "same",
+      best: best && { note: best.note, string: best.string, before: best.before, now: best.now } };
   }
   const byField = (ls, f) => Object.fromEntries([...groupBy(ls, f)].sort(([a], [b]) => String(a).localeCompare(String(b), undefined, { numeric: true })).map(([k, v]) => [k, agg(v)]));
 
@@ -144,12 +168,12 @@
   // ---------- The export ----------
   const HOW_TO_READ = [
     "A log of the player's violin practice over the range below, across every drill, from the Fingerboard Coach app. Use it to find consistent patterns, write drills for them (drill format: the app's My drills tab), and, in later logs, measure whether they improved.",
-    "cents = the first steady landing of a note, before any correction (+ sharp, − flat). inTuneRate = share of landings within the run's tolerance. wrongNoteRate = share where a different pitch sounded first.",
+    "cents = the first steady landing of a note, before any correction (+ sharp, − flat). inTuneRate = share of landings within the run's own tolerance, which tightens as medals are earned (±25¢, ±15¢, ±10¢), so it can drop while the playing stays the same. within15Rate = share within ±15¢ in every run: use this one to compare runs or days. wrongNoteRate = share where a different pitch sounded first.",
     "After a shift down, sharp = stopped short and flat = overshot. After a shift up, sharp = overshot and flat = fell short. A consistent sign on the same spot is a habit; scattered signs point to an unstable hand frame.",
     "A spot is a pitch on a string, combining every drill, key and spelling that uses it. finger and position are as written in the drill; position null = open string.",
     "fixCents (on a landing) = how far the finger was slid or adjusted toward in tune after it touched down (15¢ or more); cents is still where it touched down. tries = Place mode placements until a clean one. patterns.corrections: how often that happens, and where.",
     "patterns.byDirection compares the same spots going up and coming down. patterns.afterShift splits the note a shift lands on from the next notes in the new position (a clean landing followed by off notes = the frame isn't set after the shift). patterns.afterFrameChange: the notes after an accidental, a finger moved off its usual spot or a 4x stretch, against the same notes (spot and direction) elsewhere in the same run; a consistent deltaCents means the hand moved with that finger.",
-    "earlier/later split the range in half (by practice day, or by run within a single day); trend compares them. timingMs (tempo runs) = + late, − early against the click as heard.",
+    "earlier/later split the range in half (by practice day, or by run within a single day); trend compares them by within15Rate and avgAbsCents, so a tighter target alone never reads as worse. An open string (position null) that is off was tuned off, not fingered off. timingMs (tempo runs) = + late, − early against the click as heard.",
     "claudeDrills: drills the player imported. targetSpots are the spots the drill uses; before/after compare those spots across ALL drills in everything the app has kept, around the date the drill was added (or first practised, if the add date isn't known).",
   ].join(" ");
   const HOW_TO_READ_FIXES = "fixes: Fix this note / Fix this progression sessions (cleanInARow clean repetitions, three unless the player changed the setting, then a 10-second break and as many again; a miss starts the set over). Each repetition is where the target touched down in cents, like a Place mode try (after a shift, its steady pitch; null = a wrong note), against tolerance; slideCents = it was then slid or adjusted that far (15¢ or more), which makes it a miss. Fix repetitions are not runs and are not in the patterns or spots above; the spots show whether a fix carried over into real drills.";
@@ -295,7 +319,7 @@
     return go(v, "");
   }
 
-  const api = { FORMAT, KEEP_DAYS, KEEP_RUNS, RANGES, record, add, prune, backfill, select, sessions, build, stringify, midiOf };
+  const api = { FORMAT, KEEP_DAYS, KEEP_RUNS, RANGES, record, add, prune, backfill, select, sessions, build, compare, stringify, midiOf };
   if (typeof module !== "undefined" && module.exports) module.exports = api;
   else root.PracticeLog = api;
 })(this);

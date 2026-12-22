@@ -141,6 +141,11 @@ main { max-width: 1280px; margin: 0 auto; padding: 1rem; }
 .ex .fr.goal { font-family: inherit; color: var(--accent); }
 .cfgrow select { flex: 1; min-width: 0; font: inherit; font-size: .9rem; color: var(--ink); background: var(--panel-2); border: 1px solid var(--line); border-radius: 8px; padding: .35rem .4rem; }
 .calib { display: flex; gap: .5rem; align-items: center; margin-top: .6rem; font-size: .85rem; }
+.versus { margin: .2rem 0 .7rem; font-size: .92rem; }
+.versus .up { color: var(--good); }
+.tchips { display: flex; gap: .4rem; justify-content: center; margin-top: .5rem; flex-wrap: wrap; }
+.tchip { border: 1px solid var(--line); border-radius: 999px; padding: .2rem .7rem; font-variant-numeric: tabular-nums; }
+.tchip.on { font-weight: 700; background: var(--panel-2); }
 .calib button { border: 1px solid var(--line); background: var(--panel-2); border-radius: 8px; padding: .3rem .6rem; font-size: .8rem; }
 
 /* Stage */
@@ -304,6 +309,7 @@ main { max-width: 1280px; margin: 0 auto; padding: 1rem; }
 .cal i.l3 { background: var(--good); }
 .cal i.today { outline: 2px solid var(--accent); }
 .sess { font-size: .85rem; display: flex; justify-content: space-between; gap: .5rem; padding: .3rem 0; border-bottom: 1px solid var(--line); }
+.txtbtn { background: none; border: 0; color: var(--accent); font: inherit; padding: 0; text-decoration: underline; cursor: pointer; }
 .linkbtn { background: none; border: 0; color: var(--bad); font-size: .8rem; padding: 0; margin-top: 1rem; }
 
 /* How */
@@ -482,7 +488,7 @@ main { max-width: 1280px; margin: 0 auto; padding: 1rem; }
         <label class="toggle"><input type="checkbox" id="optChime"><span><b>Chime on lock</b></span></label>
         <label class="toggle"><input type="checkbox" id="optHandsFree"><span><b>Hands-free start</b><small>Play and hold a drill's first note to start it, so you don't have to put the violin down between runs. After a run, its first note goes again and the next drill's first note moves on.</small></span></label>
         <label class="toggle"><input type="checkbox" id="optVoiceMic"><span><b>iPad mic mode</b><small>Uses Safari's voice-processed mic. Turn this on if the app can't hear you on iPad (its raw mic is too quiet). Leave it off on other devices.</small></span></label>
-        <div class="calib">A4 = <b id="a4Val">440</b> Hz <button id="calibBtn">Tune from open A</button></div>
+        <div class="calib">A4 = <b id="a4Val">440</b> Hz <button id="calibBtn">Tune from open A</button> <button data-tune>Check my tuning</button></div>
       </div>
     </aside>
 
@@ -1105,7 +1111,8 @@ function loop(t, gen) {
   const dt = Math.min(100, t - (lastT || t)); lastT = t;
   analyser.getFloatTimeDomainData(buf);
   let minFreq = RANGE.min, maxFreq = RANGE.max;
-  if (calib) { minFreq = Math.min(380, minFreq); maxFreq = Math.max(1000, maxFreq); }
+  if (calib) { minFreq = Math.min(calib.strings ? 180 : 380, minFreq); maxFreq = Math.max(1000, maxFreq); }
+  else if (tuneHp) { tuneHp = false; hp.frequency.value = RANGE.hp; } // the tuning check ended, or something else took over
   if (hf.list) { minFreq = Math.min(hf.min, minFreq); maxFreq = Math.max(hf.max, maxFreq); } // hear the next drill's first note, even on another string
   const r = PitchDetector.detectPitch(buf, ctx.sampleRate, { minFreq, maxFreq, minRms: 0.006 });
   $("#meter").style.width = Math.min(100, r.rms * 900) + "%";
@@ -1148,6 +1155,7 @@ function stableMedian(t) {
 // Waits up to CALIB_WAIT_MS for the A to start, then measures 2.5 s from when it's first heard steadily
 const CALIB_WAIT_MS = 20000, CALIB_MS = 2500;
 function calibStep(t) {
+  if (calib.strings) return tuneStep(t);
   const x = frames[frames.length - 1], isA = x.f > 400 && x.f < 480;
   $("#bigNote").innerHTML = "A";
   $("#cents").textContent = isA ? x.f.toFixed(1) + " Hz" : "…";
@@ -1166,6 +1174,45 @@ function calibStep(t) {
   save(); syncSettingsUI();
   setMsg(`✓ Your A is ${DB.settings.a4} Hz. All notes are now measured from it.`, "good");
   applyDrone();
+}
+
+// Check my tuning: bow the open strings in any order; each keeps its latest reading until all four are within ±TUNED_CENTS.
+// It listens on calib, so whatever cancels a tuning cancels this too.
+const TUNED_CENTS = 5;
+let tuneHp = false; // the high-pass filter is opened down to the G string while it runs
+async function startTuneCheck() {
+  if (!(await startAudio())) return;
+  if (run) stopRun();
+  if (fix) stopFix(null);
+  $("#results").hidden = true;
+  document.querySelector('.tabs button[data-tab="practice"]').click();
+  calib = { strings: {}, start: performance.now() }; markActivity();
+  hp.frequency.value = Math.min(RANGE.hp, 120); tuneHp = true;
+  renderTuneCheck(null);
+}
+function tuneStep(t) {
+  const m = stableMedian(t);
+  $("#needle").style.opacity = 0;
+  if (m === null) return;
+  const s = Object.keys(OPEN).reduce((a, b) => (Math.abs(OPEN[b] - m) < Math.abs(OPEN[a] - m) ? b : a)), cents = (m - OPEN[s]) * 100;
+  if (Math.abs(cents) > 150) return; // not an open string
+  calib.strings[s] = cents; markActivity();
+  $("#bigNote").textContent = s;
+  $("#cents").textContent = `${signedC(cents)}¢`;
+  $("#cents").style.color = $("#dir").style.color = $("#needle").style.background = colorFor(Math.abs(cents), TUNED_CENTS);
+  $("#dir").textContent = Math.abs(cents) <= TUNED_CENTS ? "In tune ✓" : cents > 0 ? "Sharp: let the string down" : "Flat: bring the string up";
+  $("#needle").style.left = 50 + Math.max(-50, Math.min(50, cents)) + "%"; $("#needle").style.opacity = 1;
+  if (Object.keys(OPEN).every((k) => k in calib.strings && Math.abs(calib.strings[k]) <= TUNED_CENTS)) {
+    calib = null;
+    DB.settings.tunedDay = dayKey(); save();
+    renderIdle();
+    setMsg("✓ All four strings are in tune. Press Start (or Space) when you're ready.", "good");
+  } else renderTuneCheck(s);
+}
+function renderTuneCheck(now) {
+  const chip = (s) => { const c = calib.strings[s]; return `<span class="tchip ${s === now ? "on" : ""}"${c === undefined ? "" : ` style="border-color:${colorFor(Math.abs(c), TUNED_CENTS)}"`}>${s} ${c === undefined ? "…" : Math.abs(c) <= TUNED_CENTS ? "✓" : `${signedC(c)}¢`}</span>`; };
+  $("#fing").innerHTML = `<div class="big">Open strings</div><div class="tchips">${["A", "D", "G", "E"].map(chip).join("")}</div>`;
+  if (now === null) setMsg(`🎻 Bow each open string, one at a time, and tune until it's within ±${TUNED_CENTS}¢. Measured from A = ${DB.settings.a4} Hz. <button class="txtbtn" data-tunestop>Skip</button>`);
 }
 
 // ---------- Runs ----------
@@ -1692,13 +1739,18 @@ function download(name, text) {
 function mmOff(item, cents) { return distMM(item.string, item.midi + cents / 100) - distMM(item.string, item.midi); }
 function fingerLabel(it) { return it.finger === "4x" ? "4 (stretched)" : it.finger === "0" ? "0 (open)" : it.finger; }
 
+// An open string can't be fingered wrong: one that's off is the violin's tuning, so it never gets finger advice
+const tuningOf = (res) => Context.tuning(res.map((x) => ({ cents: x.wrong !== null ? null : x.cents, string: x.item.string, pos: x.item.pos })));
+const tuningTip = (off) => `<b>Check your tuning.</b> ${off.map((x) => `Your open ${x.string} rang ${Math.abs(x.cents).toFixed(0)}¢ ${x.cents > 0 ? "sharp" : "flat"}`).join("; ")}. No finger touches an open string, so that's the string, not you.`;
+
 function buildTips(res, tol, seq, ex) {
-  const tips = [];
+  const tips = [], tuned = tuningOf(res);
+  if (tuned.length) tips.push(tuningTip(tuned));
   const groups = {};
   res.forEach((x, i) => {
     const shifted = shiftDir(seq[i - 1], x.item);
     const k = x.item.key + (shifted || "");
-    if (x.cents !== null) (groups[k] ||= { item: x.item, shifted, c: [] }).c.push(x.cents);
+    if (x.cents !== null && x.item.pos) (groups[k] ||= { item: x.item, shifted, c: [] }).c.push(x.cents); // open strings: see tuningTip
   });
   const habits = Object.values(groups)
     .filter((g) => g.c.length >= 1 && Math.abs(mean(g.c)) > tol * 0.8 && (g.c.every((c) => c > 0) || g.c.every((c) => c < 0)))
@@ -1716,8 +1768,10 @@ function buildTips(res, tol, seq, ex) {
     tips.push(`You played <b>${noteName(x.wrong)}</b> instead of <b>${itemName(x.item)}</b>.${accidentalSlip ? ` ${keyPhrase(ex)} it's ${x.item.label}. Check the finger pattern: ${x.item.midi > x.wrong ? "this finger sits higher" : "this finger sits lower"} than you placed it.` : " Check the hand frame for this position."}`);
   }
   tips.push(...contextTips(res, tol, seq, ex));
-  const all = res.filter((x) => x.cents !== null).map((x) => x.cents), m = all.length ? mean(all) : 0;
-  if (Math.abs(m) > 8 && tips.length < 4) tips.push(`Overall you ran ${m > 0 ? "sharp" : "flat"} (${m > 0 ? "+" : ""}${m.toFixed(0)}¢ on average). ${m > 0 ? `${Math.max(...res.map((x) => x.item.pos)) >= 3 ? "In higher positions the hand often creeps toward the bridge." : "Your hand may be creeping toward the bridge."} Keep your thumb under the 1st–2nd finger.` : "Often the hand doesn't fully reach the position. Check where your thumb is and where your palm meets the violin's shoulder."}`);
+  const all = res.filter((x) => x.cents !== null && x.item.pos).map((x) => x.cents), m = all.length ? mean(all) : 0;
+  const withTuning = tuned.length && Math.sign(mean(tuned.map((x) => x.cents))) === Math.sign(m);
+  if (Math.abs(m) > 8 && withTuning) tips.push(`Your fingered notes ran ${m > 0 ? "sharp" : "flat"} too (${signedC(m)}¢ on average). Tune first, then see how much of that is left: part of it may be the strings, not your hand.`);
+  else if (Math.abs(m) > 8 && tips.length < 4) tips.push(`Overall you ran ${m > 0 ? "sharp" : "flat"} (${m > 0 ? "+" : ""}${m.toFixed(0)}¢ on average). ${m > 0 ? `${Math.max(...res.map((x) => x.item.pos)) >= 3 ? "In higher positions the hand often creeps toward the bridge." : "Your hand may be creeping toward the bridge."} Keep your thumb under the 1st–2nd finger.` : "Often the hand doesn't fully reach the position. Check where your thumb is and where your palm meets the violin's shoulder."}`);
   return tips;
 }
 
@@ -2427,6 +2481,17 @@ function medalTip(r, passed, medal, next, moveOn) {
   return r.ex.role === "key" ? null : `<b>Done:</b> ${done}. To make it stick, play it again with <b>Hide fingering</b> or <b>Ears first</b> on (Mode card). They take away the help; they don't change medals.`;
 }
 
+// This run against the last few of the same drill (PracticeLog.compare): how the playing moved, apart from the pass mark
+function versusHTML(v, passed) {
+  if (!v) return "";
+  const runs = v.runs === 1 ? "your last run" : `your last ${v.runs} runs`, off = (c) => (Math.abs(c) < 0.5 ? "in tune" : `${Math.abs(c).toFixed(0)}¢ ${c > 0 ? "sharp" : "flat"}`);
+  const nums = `average miss ${v.before.toFixed(1)}¢ → ${v.now.toFixed(1)}¢`;
+  const line = v.change === "closer" ? `<b class="up">Closer than ${runs}:</b> ${nums}.` : v.change === "same" ? `<b>About as close as ${runs}:</b> ${nums}.` : `Wider than ${runs}: ${nums}.`;
+  const spot = v.best ? ` <b>${escapeHTML(v.best.note.replace("#", "♯").replace(/(?<=^[A-G])b+/, (x) => "♭".repeat(x.length)))}</b> went from ${off(v.best.before)} to ${off(v.best.now)}.` : "";
+  const tight = v.tighter && !passed && v.change !== "further" ? " The target got tighter this time, so a lower score doesn't mean you played worse." : "";
+  return `<p class="versus">${line}${spot}${tight}</p>`;
+}
+
 // Results modal
 function showResults(o) {
   const { r, res, score, passed, medal, okN, avgAbs, path } = o;
@@ -2448,6 +2513,7 @@ function showResults(o) {
   // Free practice and packs: when Next up is this drill again (a medal higher, or the same after a miss), also offer the next other drill
   const alt = !path && (!r.ex.custom || next.pack) && next.id === r.ex.id ? nextRec(r.ex.id) : null, moveOn = alt && alt.id !== r.ex.id ? alt : null;
   const mt = path ? null : medalTip(r, passed, medal, next, moveOn);
+  const vs = PracticeLog.compare(DB.log, DB.log[0]), versus = versusHTML(vs, passed), untuned = tuningOf(res).length > 0;
   if (mt) tips.push(mt);
   if (r.ex.role === "key") tips.push(`🎯 ${trackText(r.ex)}${r.ex.rhythm ? "" : `. Change the goal tempo on the Scale card`}.`);
   if (tips.length === 1 && r.ex.role === "key" && !mt) tips.unshift(passed ? "A clean run." : "Close! Listen for each note before you place the finger.");
@@ -2455,7 +2521,7 @@ function showResults(o) {
   const secs = ((performance.now() - r.t0) / 1000).toFixed(0);
   const head = path ? pathHead(path, r) : medal ? `<div class="medal-big">${T.icon}</div><div><h2 style="margin:0">${T.name} earned!</h2><div class="muted">${r.ex.group} · ${r.ex.name}</div></div>`
     : passed ? `<div class="medal-big">✓</div><div><h2 style="margin:0">Passed ${T.name}</h2><div class="muted">${r.ex.group} · ${r.ex.name}</div></div>`
-    : `<div class="medal-big">🎯</div><div><h2 style="margin:0">${need} more ${r.tempo ? "clean" : "in-tune"} note${need > 1 ? "s" : ""} for ${T.name}</h2><div class="muted">Need ${Math.round(PASS * 100)}% within ±${r.tol}¢${r.tempo ? ` and ±${r.tempo.tolMs} ms` : ""}${r.rhythm ? `, long notes held ${Math.round(r.rhythm.holdFrac * 100)}% of their length` : ""} · ${r.ex.name}</div></div>`;
+    : `<div class="medal-big">${vs && vs.change === "closer" ? "📈" : "🎯"}</div><div><h2 style="margin:0">${vs && vs.change === "closer" ? "Closer. " : ""}${need} more ${r.tempo ? "clean" : "in-tune"} note${need > 1 ? "s" : ""} for ${T.name}</h2><div class="muted">Need ${Math.round(PASS * 100)}% within ±${r.tol}¢${r.tempo ? ` and ±${r.tempo.tolMs} ms` : ""}${r.rhythm ? `, long notes held ${Math.round(r.rhythm.holdFrac * 100)}% of their length` : ""} · ${r.ex.name}</div></div>`;
   const labels = res.map((x) => x.item.label + (x.wrong !== null ? "✗" : x.fix !== null && x.fix !== undefined ? "↝" : ""));
   const pitchChart = barChart(res.map((x) => x.cents), labels, r.tol, 50, "sharp", "flat",
     res.map((x) => (x.wrong !== null ? "var(--bad)" : colorFor(Math.abs(x.cents || 0), r.tol))), res.map((x) => `${itemName(x.item)} ${x.cents === null ? "missed" : (x.cents > 0 ? "+" : "") + x.cents.toFixed(0) + "¢"}${x.fix !== null && x.fix !== undefined ? `, then slid ${x.fix > 0 ? "+" : ""}${x.fix.toFixed(0)}¢` : ""}${x.tries > 1 ? `, ${x.tries} tries` : ""}`));
@@ -2465,12 +2531,14 @@ function showResults(o) {
   const shown = path && path.counted ? path.judged.pct : score;
   $("#resultsBox").innerHTML = `
     <div class="mhead">${head}<div class="score" style="color:${passed ? "var(--good)" : "var(--near)"}">${Math.round(shown * 100)}%</div></div>
+    ${versus}
     <div class="mstats">
       <div><b>${okN}/${res.length}</b><span>${r.tempo ? `in tune & on time at ${r.tempo.bpm} BPM` : `landed within ±${r.tol}¢`}</span></div>
       <div><b>${avgAbs.toFixed(1)}¢</b><span>average miss</span></div>
       ${r.tempo ? `<div><b>${onTimeN}/${res.length}</b><span>on time (±${r.tempo.tolMs} ms)</span></div>` : `<div><b>×${r.maxCombo}</b><span>best combo</span></div>`}
       <div><b>+${r.xp}</b><span>XP${o.levelUp ? " · LEVEL UP!" : ""} · ${secs}s</span></div>
     </div>
+    ${untuned ? `<p class="versus">🎻 An open string was off, so some of this score is the tuning. <button class="txtbtn" data-tune>Check my tuning</button></p>` : ""}
     <div class="hf" id="hfRes" hidden></div>
     ${path ? pathResultsBody(path) : ""}
     ${r.rhythm ? rhythmResults(r, res) : ""}
@@ -3678,6 +3746,10 @@ $("#calibBtn").onclick = async () => {
   calib = { start: performance.now(), samples: [] }; markActivity();
   setMsg("🎻 Bow your open A string steadily for 2–3 seconds. Take your time to get set: it waits for the A.");
 };
+document.addEventListener("click", (e) => {
+  if (e.target.closest("[data-tune]")) startTuneCheck();
+  else if (e.target.closest("[data-tunestop]")) { calib = null; renderIdle(); setMsg("Press Start (or Space) when you're ready."); }
+});
 $("#resetBtn").onclick = () => {
   if (!confirm("Erase all medals, XP, streak and note history?")) return;
   if (fix) stopFix(null);
@@ -3814,6 +3886,7 @@ $("#cfgStrHi").onchange = (e) => changeConfig({ strings: [$("#cfgStrLo").value, 
 applyConfig();
 if (exById(DB.selected).path) selectEx(DB.selected); // a path skill brings its own tempo
 else renderAll();
+if (DB.settings.tunedDay !== dayKey()) setMsg(`<span>Press Start (or Space) when you're ready. New day? <button class="txtbtn" data-tune>Check your tuning</button> first: a low string makes every note on it look flat.</span>`);
 loadPacks();
 
 // Sync across devices (sync.js): only where the app platform serves a runtime config.
@@ -3832,6 +3905,7 @@ Sync.start({
   set: (doc) => {
     DB = migrate(Object.assign(defaults(), doc, { settings: DB.settings, selected: DB.selected }));
     try { localStorage.setItem(STORE_KEY, JSON.stringify(DB)); } catch (e) {}
+    applyConfig(); // drills that arrived (or went) with this sync: they're practice items from now on, not after a reload
     renderAll();
   },
   idle: () => !run && !fix,
