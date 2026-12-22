@@ -20,6 +20,15 @@
   const pc = (m) => ((m % 12) + 12) % 12;
   const contiguous = (a, b) => a.t === undefined || b.t === undefined || b.t - a.t <= MAX_GAP_MS;
 
+  // How the open strings rang. An open string can't be fingered wrong, so one that is off is the violin's tuning.
+  // notes: [{ cents, string, pos }] (pos null = open) → [{ string, cents, n }] for the strings that are off by `off` or more, worst first
+  const TUNING_OFF = 8;
+  function tuning(notes, off = TUNING_OFF) {
+    const by = new Map();
+    for (const x of notes) if (heard(x) && x.string && !stopped(x)) { if (!by.has(x.string)) by.set(x.string, []); by.get(x.string).push(x.cents); }
+    return [...by].map(([string, c]) => ({ string, cents: r1(mean(c)), n: c.length })).filter((x) => Math.abs(x.cents) >= off).sort((a, b) => Math.abs(b.cents) - Math.abs(a.cents));
+  }
+
   // Direction of each note from the one before: "up", "down" or null
   const dirs = (notes) => notes.map((x, i) => (i && notes[i - 1].midi !== x.midi && contiguous(notes[i - 1], x) ? (x.midi > notes[i - 1].midi ? "up" : "down") : null));
 
@@ -129,7 +138,7 @@
     return s;
   }
 
-  const api = { AFTER, MAX_GAP_MS, direction, afterShift, frameEvents, afterFrame, frameIndices, keyPcs, agg };
+  const api = { AFTER, MAX_GAP_MS, direction, afterShift, frameEvents, afterFrame, frameIndices, keyPcs, agg, tuning };
   if (typeof module !== "undefined" && module.exports) module.exports = api;
   else root.Context = api;
 })(this);

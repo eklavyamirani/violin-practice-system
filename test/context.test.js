@@ -59,5 +59,14 @@ const n = (midi, cents, extra = {}) => ({ midi, cents, string: "A", finger: "1",
   check("no same-direction baseline: nothing claimed", C.afterFrame(top, null).length === 0, C.afterFrame(top, null));
 }
 
+// Open strings: off means the tuning, and only when it's far enough to matter
+{
+  const o = (string, cents) => ({ string, cents, pos: null });
+  const r = C.tuning([o("D", -15), o("D", -13), o("A", -4), o("E", null), n(71, -30)]);
+  check("only the string that's off", r.length === 1 && r[0].string === "D" && r[0].cents === -14 && r[0].n === 2, r);
+  check("a stopped note is never tuning", C.tuning([n(71, -30), n(73, 40)]).length === 0);
+  check("worst first", C.tuning([o("G", 9), o("E", -20)]).map((x) => x.string).join("") === "EG");
+}
+
 console.log(fails ? `context: ${fails} failed` : "context: all passed");
 process.exit(fails ? 1 : 0);

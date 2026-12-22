@@ -123,6 +123,12 @@ Besides which notes were off, the coach looks at *when* they were off (`context.
 - The **Piece tab** does the first and last for notes outside the chosen key (it has no fingering, so no shifts).
 - The **practice log** adds the same across runs: `corrections`, `place`, `byDirection`, `afterShiftFrame` and `afterFrameChange`.
 
+## Closer than last time, and your tuning
+
+- **The results open with how you moved**, before the pass mark: this run's average miss against your last few runs of the same drill in the same mode (Tempo: at the same speed), and the note that improved most. When the target has just tightened, it says so, because a lower score then doesn't mean you played worse.
+- **An open string that rings off is the tuning.** No finger touches it, so the coach's notes tell you to tune it and never give it finger advice. If your fingered notes are off the same way, they say to tune first and then see what is left.
+- **Check my tuning** (under A4 on the Mode card, and offered the first time each day): bow the open strings in any order. It shows how far off each is and ends when all four are within ±5¢.
+
 ## Tempo mode
 
 Choose **⏱ Tempo** under Mode to practise with a metronome. After a four-click count-in, the drill moves on with the beat. A note counts only if it's in tune *and* on time; the on-time window gets tighter at each medal level.

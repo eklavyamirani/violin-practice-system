@@ -129,5 +129,25 @@ check("stringify is JSON", JSON.stringify(JSON.parse(text)) === JSON.stringify(r
 check("landings stay on one line", L.stringify(sr).split("\n").some((ln) => ln.trim().startsWith('{"note":"A4"')));
 check("midiOf spellings", L.midiOf("F#5") === L.midiOf("Gb5") && L.midiOf("A4") === 69 && L.midiOf("B#3") === 60 && L.midiOf("x") === null);
 
+// The medal target tightens; the playing doesn't change: not worse (it used to read as worse)
+{
+  const cents = [14, -14, 13, -14, 15, 14, -13, 14], at = (tol) => cents.map((c, i) => ({ ...landing(["B4", "C5"][i % 2], "A", c), position: 1, inTune: Math.abs(c) <= tol }));
+  const mk = (t, tol, ls) => { const x = { ...run(t, ls), tolerance: tol }; x.score = ls.filter((l) => l.inTune).length / ls.length; x.passed = x.score >= 0.85; return L.record("k", "Scale", x); };
+  const wide = at(25), tight = cents.map((c, i) => ({ ...landing(["B4", "C5"][i % 2], "A", c), position: 1, inTune: Math.abs(c) <= 10 }));
+  const o = L.build([mk(day(1, 9), 25, wide), mk(day(0, 9), 10, tight)], "7", { now: NOW }).overview;
+  check("tighter target drops the in-tune rate", o.earlier.inTuneRate === 1 && o.later.inTuneRate === 0, o);
+  check("but the trend is steady", o.trend === "steady" && o.earlier.within15Rate === o.later.within15Rate, o);
+
+  // A run against the last few of the same drill
+  const ls = (b, c, extra = []) => [...[b, b, c, c].map((x, i) => ({ ...landing(i < 2 ? "B4" : "C5", "A", x), position: 1 })), ...extra];
+  const open = { ...landing("A4", "A", -40), finger: 0, position: null };
+  const old = [mk(day(3, 9), 25, ls(-23, 6, [open])), mk(day(2, 9), 25, ls(-23, 6, [open]))], now = mk(day(0, 9), 15, ls(-8, 6));
+  const v = L.compare([now, ...old], now);
+  check("closer, and by which note", v.runs === 2 && v.change === "closer" && v.best.note === "B4" && v.best.before === -23 && v.best.now === -8, v);
+  check("open strings don't count, a tighter target is said", v.before === 14.5 && v.now === 7 && v.tighter === true, v);
+  check("nothing to compare: null", L.compare([now], now) === null && L.compare(old, { ...now, mode: "tempo" }) === null);
+  check("same playing is same", L.compare([old[1], old[0]], old[1]).change === "same");
+}
+
 console.log(fails ? `${fails} failing` : "practicelog: all passed");
 process.exit(fails ? 1 : 0);
