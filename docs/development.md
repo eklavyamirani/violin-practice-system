@@ -36,7 +36,13 @@ Then open http://localhost:8765 and allow microphone access. Chrome and Safari b
 
 ## The README's clip
 
-`demo/loop-clip.sh` records `docs/media/loop.gif` from the app, with scripted playing. Give it WAV recordings of a real violin (`TAKE_BEFORE`, `TAKE_DRILL`, `TAKE_AFTER`) and it records the same clip with those instead; the script's header says what to play.
+```bash
+npm --prefix demo ci && npm --prefix mcp ci
+node demo/loop/capture.mjs     # films the app, about 40 s
+node demo/loop/compose.mjs     # cuts docs/media/loop.gif, and an mp4 in demo/out/loop/
+```
+
+It runs the app with its own sync and Claude's connector on this machine, on made-up practice. Claude's session is kept in `demo/loop/agent-round.json` and replayed; `capture.mjs --agent` asks Claude again. To use a real violin instead of scripted playing, set `TAKE_BEFORE`, `TAKE_DRILL` and `TAKE_AFTER` to WAV files (the header of `capture.mjs` says what to play).
 
 ## Files
 

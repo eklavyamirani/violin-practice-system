@@ -1,0 +1,41 @@
+{
+  "asked": "2026-12-22T17:40:40.299Z",
+  "system": "You are a violin player's practice coach, connected to their practice app. Look across all of today's drills for one habit behind the mistakes before you decide. Then add one short drill for it (at most 10 notes, no repeat). Finish with two short sentences in plain words: the habit, then what the drill does. No markdown.",
+  "prompt": "I just practised. What's the one thing to fix, and can you add a drill for it?",
+  "steps": [
+    {
+      "t": 1.1,
+      "tool": "get_overview",
+      "input": {}
+    },
+    {
+      "t": 1.3,
+      "tool": "get_practice_log",
+      "input": {
+        "range": "today"
+      }
+    },
+    {
+      "t": 1.3,
+      "tool": "get_formats",
+      "input": {}
+    },
+    {
+      "t": 6.6,
+      "tool": "add_drills",
+      "input": {
+        "text": "{\"format\":\"fingerboard-coach/drill@1\",\"title\":\"2nd finger: F# and C# a hair lower\",\"goal\":\"Stop F#4 and C#5 landing about 30 cents sharp\",\"tips\":\"Set the 2nd finger a little back toward the scroll, about 4 to 5 mm. Leave the other fingers as they are. Play slowly and listen against the D drone.\",\"key\":\"D major\",\"drone\":\"D\",\"notes\":[{\"note\":\"D4\",\"string\":\"D\",\"finger\":0},{\"note\":\"F#4\",\"string\":\"D\",\"finger\":2,\"position\":1},{\"note\":\"E4\",\"string\":\"D\",\"finger\":1,\"position\":1},{\"note\":\"F#4\",\"string\":\"D\",\"finger\":2,\"position\":1},{\"note\":\"G4\",\"string\":\"D\",\"finger\":3,\"position\":1},{\"note\":\"A4\",\"string\":\"A\",\"finger\":0},{\"note\":\"C#5\",\"string\":\"A\",\"finger\":2,\"position\":1},{\"note\":\"B4\",\"string\":\"A\",\"finger\":1,\"position\":1},{\"note\":\"C#5\",\"string\":\"A\",\"finger\":2,\"position\":1},{\"note\":\"D5\",\"string\":\"A\",\"finger\":3,\"position\":1}]}"
+      }
+    },
+    {
+      "t": 7.8,
+      "text": "Your 2nd finger lands about 30 cents sharp on F♯ (D string) and C♯ (A string), while your other fingers and open strings are in tune. The new drill, \"2nd finger: F# and C# a hair lower\" in My drills, alternates those two notes with their neighbours over a D drone so you can practise placing that finger about 4 to 5 mm further back."
+    }
+  ],
+  "seconds": 8.2,
+  "usage": {
+    "input": 47642,
+    "output": 1043
+  },
+  "listPriceUSD": 0.0997
+}

@@ -4,16 +4,17 @@
 
 [**Try it**](https://github.ekkylab.uk/violin-practice-system/) (runs in the browser, no account) · [Try it without a violin](https://github.ekkylab.uk/violin-practice-system/?sim) · [Guide](docs/guide.md) · [Decisions](DECISIONS.md) · [Development](docs/development.md)
 
-<p align="center">
-<img src="docs/media/loop.gif" width="320" alt="The loop on a phone: a scale is played and F sharp lands 32 cents sharp, the coach's notes name it, a drill for it is imported and practised, and the same scale again shows F sharp went from 32 cents sharp to 5 cents sharp">
-</p>
-<p align="center"><sub>The app is real, the playing is scripted: synthesized audio with a deliberate mistake, so the clip can be reproduced.</sub></p>
+<img src="docs/media/loop.gif" width="100%" alt="The loop in 15 seconds. A scale is played and two notes land sharp. Claude reads the practice log and finds one habit behind them: the 2nd finger lands about 30 cents sharp on two strings. It writes a drill, which appears in the app and is practised. The same scale again: F sharp went from 32 cents sharp to 5 cents.">
+
+<sub>The app, the connector and Claude's session are real ([its transcript](demo/loop/agent-round.json)), with the waiting cut out. The playing is scripted: synthesized audio with a deliberate mistake.</sub>
 
 ## The problem
 
 I'm an adult learning the violin. I have one lesson a week and practise alone in between. My teacher hears a high 2nd finger straight away. At home I'd notice something was off, but not which note, which way or by how much, and then spend the week repeating the mistake.
 
 A tuner tells you about one note. I wanted something that finds the habit, gives me practice for it, and checks whether that practice helped.
+
+The idea comes from a book: [*Learn Faster, Perform Better: A Musician's Guide to the Neuroscience of Practicing*](https://academic.oup.com/book/57630) by Molly Gebrian, a violist with a background in cognitive neuroscience. It treats practice as problem solving instead of playing things through: find the exact spot that goes wrong, work on it in short, focused repetitions with breaks, and use mistakes as information. This app is my attempt to do that when nobody else is in the room.
 
 ## The loop
 
@@ -28,7 +29,7 @@ flowchart LR
 ```
 
 1. **Measure.** The app names the note, the finger, the direction and the distance: *"F♯4 (D string, finger 2, 1st) lands 32¢ sharp every time, about 4.7 mm too far toward the bridge."*
-2. **Design.** Claude reads the practice log and writes a drill for that problem.
+2. **Design.** Claude reads the practice log across drills, looks for the habit behind the mistakes, and writes a drill for it. In the clip, two sharp notes on two strings turn out to be one finger.
 3. **Check.** The log compares the drill's target notes before and after it was added, across all my practice. That feeds the next drill.
 
 ## How it grew
@@ -46,12 +47,25 @@ It started as a scale trainer, because I hadn't developed the ear for notes in 3
 
 ## Product decisions
 
-- **The app measures and the agent designs.** Scoring is plain code, so the same playing gets the same score. Claude works on top of those numbers, and the app validates everything it writes. If a drill is invalid, nothing is saved.
+- **The app measures and the agent designs.** Scoring and the coach's notes are rules in plain code, so the same playing gets the same feedback. Claude works on top of those numbers, and the app validates everything it writes. If a drill is invalid, nothing is saved.
 - **Progress has to mean I got better.** The log once compared in-tune rates against each run's own target. When the target tightened from ±25¢ to ±15¢, identical playing read as "worse". Trends now use one fixed yardstick.
 - **Recordings stay on the device.** Practice data syncs only if you sign in on a hosted copy. Audio never does.
 - **Say what's evidence and what's a guess.** Each practice rule [names its source](docs/references.md) and how strong it is, or says it's my own default.
 
 [DECISIONS.md](DECISIONS.md) has the rest, with what was rejected and what would change the answer.
+
+## What it costs to run
+
+A language model is used for one step only: finding the pattern and designing the practice.
+
+| Part | How it runs | Cost |
+|---|---|---|
+| Listening, scoring, coach's notes, progress | Plain code in the browser, no model | $0 per run |
+| Public copy | Static files on GitHub Pages | $0 |
+| One round with Claude | In your own Claude account; the app has no API key | About $0.10 at API prices |
+| Hosted copy: sync and connector (optional) | The Azure platform below, shared with my other apps | The only server to pay for |
+
+The $0.10 is one measured round, the one in the clip: 8 seconds, 48,000 tokens read and 1,000 written. A longer practice history costs more. I can play a hundred runs, get notes on every one, and pay for a model only when I ask what to work on next.
 
 ## How it's built
 

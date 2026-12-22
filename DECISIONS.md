@@ -20,6 +20,12 @@ request of its own. Format:
 - Revisit if: <what would change the answer>
 ```
 
+## 2026-12-22 · The README's clip shows a real Claude session, and its playing is scripted for now
+- Decided by: the owner, on 2026-12-22: "we need a demo that shows the power of the agent loop", within five seconds, because the first clip looked like "just a tuner". How: an agent session, on the owner's behalf.
+- Decision: `demo/loop/` films the app and Claude side by side, both on the real connector. Claude's words, tool calls and price come from a kept session (`agent-round.json`); the before and after come from the app's results. Nothing on screen is written by hand except the headings and labels.
+- Rejected: a mocked-up chat, because the claim is that the agent finds the habit in the data. (Its instructions, kept with the session, ask it to look across drills for one habit; they don't say which.) Asking Claude on every recording: slower, it costs, and the clip would change each time.
+- Revisit if: the owner records their own violin (#59), or the connector's tools change enough that the kept session no longer matches them.
+
 ## 2026-12-21 · Piece recordings are kept on the device, next to their analyses
 - Decided by: the owner: issue #17, approved on 2026-11-19, and "I agree with your suggestions, go ahead and implement them" on 2026-12-21. Details: an agent session, on the owner's behalf.
 - Decision: the audio of the performances in `DB.pieces` (at most 10) is kept in its own IndexedDB database (`takes.js`), in the browser's own recording format at about 96 kbit/s. It is never synced or exported, like the Ear tab's recordings. Then and now plays an earlier performance of the same piece, then this one.
