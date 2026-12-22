@@ -289,7 +289,7 @@ export function pieceReports(doc, { title, limit = 3, notes = false }) {
   return {
     titles: [...new Set(d.pieces.map((p) => p.report.title || "(untitled)"))],
     reports: list.map((p) => (notes ? p.report : { ...p.report, notes: undefined, notesOmitted: (p.report.notes || []).length })),
-    note: "The app keeps the last 10 recordings' reports; the audio itself stays on the device.",
+    note: "The app keeps the last 10 recordings' reports. The recordings stay on the device that made them: the player can hear an earlier one and then the latest with Then and now on the Piece tab.",
   };
 }
 

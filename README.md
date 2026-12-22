@@ -102,7 +102,7 @@ Most of my practice time should end up in real music, so the app listens to piec
 - **Moments to check:** the places worth hearing again, each with a ▶ button that plays that spot of the recording. A note 40¢ flat, a rushed bar, a stretch where the tempo crept up. Any note in the note chart can be played back too.
 - **📋 Copy report for Claude** to talk through the performance and get drills for the weak spots. Record it again later and compare.
 
-Past performances of the same piece are kept, so you can see a passage improve. The audio itself stays on the device and is gone when you leave the page.
+Past performances of the same piece are kept, so you can see a passage improve. The recordings are kept too, on your device only, and *Then and now* plays an earlier performance and then today's.
 
 ## Everything else it does
 

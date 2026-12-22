@@ -262,7 +262,22 @@
     };
   }
 
-  const api = { clock, REPORT_FORMAT, segment, metronomeTiming, freeTiming, analyze, buildReport };
+  // Which performances to keep, newest first: the newest `max`, except that the first one of each of the last few pieces
+  // stays as long as it can, so there is a "then" to hear next to "now"
+  const FIRSTS = 4;
+  function keep(list, max = 10) {
+    const out = list.slice();
+    while (out.length > max) {
+      const titles = [...new Set(out.map((x) => x.report.title).filter(Boolean))].slice(0, FIRSTS);
+      const firsts = new Set(titles.map((t) => out.findLastIndex((x) => x.report.title === t)));
+      let i = out.length - 1;
+      while (i > 0 && firsts.has(i)) i--;
+      out.splice(i > 0 ? i : out.length - 1, 1);
+    }
+    return out;
+  }
+
+  const api = { keep, clock, REPORT_FORMAT, segment, metronomeTiming, freeTiming, analyze, buildReport };
   if (typeof module !== "undefined" && module.exports) module.exports = api;
   else root.PieceIO = api;
 })(this);
