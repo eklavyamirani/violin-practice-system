@@ -1,20 +1,26 @@
 // The MCP server's tools (DECISIONS.md, 2026-12-12). Each call reads the caller's synced progress
 // afresh and answers from it with the app's own logic (tools.mjs). All are read-only but
-// add_drills, which saves drills to My drills the way the app's Import does.
+// add_drills, add_piece and set_practice_plan, which save what the app's own imports would.
+// find_music looks at IMSLP, not at the player's progress (imslp.mjs).
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { z } from "zod";
 import * as T from "./tools.mjs";
+import { musicSearch, SearchError } from "./imslp.mjs";
 
 const READ = { readOnlyHint: true, idempotentHint: true, openWorldHint: false };
 const WRITE = { readOnlyHint: false, destructiveHint: true, idempotentHint: true, openWorldHint: false };
+const OUTSIDE = { readOnlyHint: true, idempotentHint: true, openWorldHint: true };
+const MAX_TEXT = 400000;
 const json = (v) => ({ content: [{ type: "text", text: JSON.stringify(v) }] });
 
 // loadDoc(): the caller's progress document (or null); updateDoc(change): runs change(doc) ->
-// { doc, result } on the latest document, saves doc and returns result; now(): the time in ms
-export function buildServer({ loadDoc, updateDoc, now = Date.now }) {
+// { doc, result } on the latest document, saves doc and returns result; now(): the time in ms;
+// music: the IMSLP search, one for the process so its cache and its pace are shared
+const sharedMusic = musicSearch();
+export function buildServer({ loadDoc, updateDoc, now = Date.now, music = sharedMusic }) {
   const server = new McpServer(
     { name: "fingerboard-coach", version: "1.0.0" },
-    { instructions: "The player's violin practice from the Fingerboard Coach app: drill runs scored note by note, the app's coach notes, imported drills, piece recordings, the practice plan and ear training. Start with get_overview. Intonation is in cents (+ sharp, − flat) where the finger first landed. To give the player a drill, write it in the drill format from get_formats and add it with add_drills; it shows in My drills on their devices after the next sync. A practice plan is written in the plan format from get_formats and the player imports it in the app. Times are the player's local time." },
+    { instructions: "The player's violin practice from the Fingerboard Coach app: drill runs scored note by note, the app's coach notes, the piece they're learning, imported drills, piece recordings, the practice plan and ear training. Start with get_overview. Intonation is in cents (+ sharp, − flat) where the finger first landed. To give the player a drill, write it in the drill format from get_formats and add it with add_drills; it shows in My drills on their devices after the next sync. A piece the player is learning is their home view: get_my_pieces shows where each passage stands, and add_piece adds one, cut into passages in order, from music you can read in this chat. find_music looks a piece up on IMSLP when they have no copy. set_practice_plan loads a plan written in the plan format. When they ask what to practise, start from the piece: one passage, one spot in it, then the passage again. Encourage by what changed, never by what was missed. Times are the player's local time." },
   );
   const tool = (name, description, inputSchema, run) =>
     server.registerTool(name, { description, inputSchema, annotations: READ }, async (args) => json(run(await loadDoc(), args || {}, now())));
@@ -54,8 +60,13 @@ export function buildServer({ loadDoc, updateDoc, now = Date.now }) {
     (doc, a) => T.drillReport(doc, a));
 
   tool("get_formats",
-    "The app's drill format and practice plan format, to write a drill or a plan the player can import.",
+    "The app's drill, piece and practice plan formats, to write one for add_drills, add_piece or set_practice_plan.",
     {}, () => T.formats());
+
+  tool("get_my_pieces",
+    "The pieces the player is learning, passage by passage in order: clean, being worked on or new, the tempo each is clean at, its drills with medals and last practice, and which passage comes next. (Recordings of whole performances are in get_piece_reports.)",
+    { title: z.string().max(120).optional().describe("Part of the piece's title") },
+    (doc, a, t) => T.myPieces(doc, { ...a, now: t }));
 
   tool("get_piece_reports",
     "Reports of recorded pieces (the Piece tab): intonation and timing summary, consistently sharp or flat notes, moments worth hearing again, coach notes, and earlier performances of the same piece.",
@@ -84,15 +95,37 @@ export function buildServer({ loadDoc, updateDoc, now = Date.now }) {
     },
     (doc, a, t) => T.noteHistory(doc, { ...a, now: t }));
 
-  server.registerTool("add_drills", {
-    description: "Add drills to the player's My drills, exactly as the app's My drills → Import does: the text is validated with the app's own check (any error: nothing is added), and a drill with the same title as one already there replaces it (its runs and medals stay). Write drills in the format from get_formats. They appear on the player's devices at the next sync.",
+  const write = (name, description, text, change) =>
+    server.registerTool(name, { description, inputSchema: { text: z.string().min(2).max(MAX_TEXT).describe(text) }, annotations: WRITE }, async (args) => {
+      const r = await updateDoc((doc) => change(doc, args, now()));
+      return { ...json(r), ...(r.errors && r.errors.length ? { isError: true } : {}) };
+    });
+
+  write("add_drills",
+    "Add drills to the player's My drills, exactly as the app's My drills → Import does: the text is validated with the app's own check (any error: nothing is added), and a drill with the same title as one already there replaces it (its runs and medals stay). Write drills in the format from get_formats. They appear on the player's devices at the next sync.",
+    "One drill, a list of drills, or {\"drills\": [...]}, as JSON in the drill format (the same text the player would paste into Import)", T.addDrills);
+
+  write("add_piece",
+    "Add a piece the player is learning, as passages in order with their drills, in the piece format from get_formats. It becomes their home view. Any error: nothing is added. The same title and composer replaces the piece; medals stay. Write only notes you can read from music the player shared in this chat (a PDF, a photo, a score file), never from memory, and show them your reading of any unclear bar before you add it.",
+    "The piece as JSON in the piece format", T.addPiece);
+
+  write("set_practice_plan",
+    "Load a practice plan, in the plan format from get_formats, exactly as the app's Plan tab → Import does. It REPLACES the current plan (get_practice_plan shows it; practice history stays), so show the player the plan and get their yes first. Any error: nothing changes.",
+    "The plan as JSON in the plan format", T.setPlan);
+
+  server.registerTool("find_music", {
+    description: "Look a piece up on IMSLP, the free score library. With query: works that match. With page (a result's name): that work's files, formats, editions and copyright tags, with the link to give the player. It never downloads a score. Use the composer's own spelling with accents (Küchler, not Kuchler).",
     inputSchema: {
-      text: z.string().min(2).max(200000).describe("One drill, a list of drills, or {\"drills\": [...]}, as JSON in the drill format (the same text the player would paste into Import)"),
+      query: z.string().min(2).max(120).optional().describe("Composer and title words, e.g. Küchler Concertino"),
+      page: z.string().min(2).max(250).optional().describe("A work's page name from an earlier search"),
     },
-    annotations: WRITE,
-  }, async (args) => {
-    const r = await updateDoc((doc) => T.addDrills(doc, args, now()));
-    return { ...json(r), ...(r.errors && r.errors.length ? { isError: true } : {}) };
+    annotations: OUTSIDE,
+  }, async ({ query, page }) => {
+    if (!query === !page) return { ...json({ error: "Give either query or page." }), isError: true };
+    try { return json(await (page ? music.work(page) : music.search(query))); } catch (e) {
+      if (!(e instanceof SearchError)) throw e;
+      return { ...json({ error: e.message }), isError: true };
+    }
   });
 
   return server;

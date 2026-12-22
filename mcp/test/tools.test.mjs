@@ -127,3 +127,48 @@ test("add_drills on someone with no synced progress yet starts a doc with just t
   const { doc } = T.addDrills(null, { text: JSON.stringify(NEW) }, NOW);
   assert.deepEqual(Object.keys(doc).sort(), ["custom", "customMeta"]);
 });
+
+const PIECE = { format: "fingerboard-coach/piece@1", title: "Little Concertino", composer: "A. Nonymous", passages: [
+  { title: "Opening", bars: "1–4", drills: [{ ...NEW, title: "LC 1 · bars 1–4" }, DRILL.title] }, { title: "Second phrase", drills: [{ ...NEW, title: "LC 2" }] }] };
+
+test("add_piece saves the piece and its drills, and may use drills already there", () => {
+  const before = fixture(), { doc, result } = T.addPiece(before, { text: JSON.stringify(PIECE) }, NOW);
+  assert.equal(result.added, "Little Concertino");
+  assert.equal(doc.works.length, 1);
+  assert.deepEqual(doc.works[0].passages[0].drills, ["LC 1 · bars 1–4", DRILL.title]);
+  assert.equal(doc.custom.length, 3);
+  assert.equal(before.works, undefined, "input not mutated");
+  for (const k of Object.keys(before)) if (k !== "custom" && k !== "customMeta") assert.deepEqual(doc[k], before[k], k);
+  const again = T.addPiece(doc, { text: JSON.stringify(PIECE) }, NOW + 5);
+  assert.equal(again.result.replaced, "Little Concertino");
+  assert.equal(again.doc.works.length, 1);
+  assert.equal(again.doc.works[0].id, doc.works[0].id);
+  const bad = T.addPiece(before, { text: JSON.stringify({ ...PIECE, passages: [] }) }, NOW);
+  assert.ok(bad.doc === undefined && bad.result.errors.length > 0);
+});
+
+test("get_my_pieces: where each passage stands and what comes next", () => {
+  const { doc } = T.addPiece(fixture(), { text: JSON.stringify(PIECE) }, NOW);
+  doc.ex["custom|c-lc-1-bars-1-4"] = { best: 2, runs: 5, rhythm: { best: 72 } };
+  const [p] = T.myPieces(doc, { now: NOW }).pieces;
+  assert.equal(p.passages[0].status, "clean");
+  assert.equal(p.passages[0].cleanAtBpm, 72);
+  assert.equal(p.passages[0].runsLast7Days, 3, "the shared drill's runs count");
+  assert.equal(p.next, "Second phrase");
+  assert.equal(p.passages[1].status, "new");
+  assert.equal(T.overview(doc, NOW).learning[0].passagesClean, "1 of 2");
+  assert.deepEqual(T.myPieces(fixture(), { now: NOW }).pieces, []);
+});
+
+test("set_practice_plan loads a plan as the app's Import does, with its drills", () => {
+  const plan = { format: "fingerboard-coach/plan@1", title: "Concertino week", schedule: { days: ["Mon"], minutes: 20 }, drills: [NEW], sessions: [{ name: "One", steps: [{ drill: NEW.title, minutes: 5 }, { drill: DRILL.title, minutes: 5 }] }] };
+  const { doc, result } = T.setPlan(fixture(), { text: JSON.stringify(plan) }, NOW);
+  assert.equal(result.replacedPlan, "Bb week");
+  assert.equal(doc.plan.title, "Concertino week");
+  assert.equal(doc.plan.start, "2026-12-12");
+  assert.equal(doc.plan.id, NOW);
+  assert.ok(doc.custom.some((c) => c.title === NEW.title));
+  assert.equal(T.practicePlan(doc, { now: NOW }).plan.title, "Concertino week");
+  const bad = T.setPlan(fixture(), { text: JSON.stringify({ ...plan, sessions: [{ name: "One", steps: [{ drill: "Nope", minutes: 5 }] }] }) }, NOW);
+  assert.ok(bad.doc === undefined && bad.result.errors.length > 0);
+});

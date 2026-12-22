@@ -94,10 +94,12 @@ test("a member of the group lists and calls the tools, reading only their own pr
   const client = new Client({ name: "test", version: "1" });
   await client.connect(new StreamableHTTPClientTransport(new URL(`${appUrl}/mcp`), { requestInit: { headers: { Authorization: `Bearer ${await token()}` } } }));
   const { tools } = await client.listTools();
-  assert.deepEqual(tools.map((t) => t.name).sort(), ["add_drills", "get_coach_notes", "get_drill_report", "get_ear_training", "get_formats", "get_note_history",
-    "get_overview", "get_piece_reports", "get_practice_log", "get_practice_plan", "get_recent_sessions", "list_drills"]);
-  assert.ok(tools.filter((t) => t.name !== "add_drills").every((t) => t.annotations.readOnlyHint === true), "every other tool is read-only");
-  assert.equal(tools.find((t) => t.name === "add_drills").annotations.readOnlyHint, false);
+  assert.deepEqual(tools.map((t) => t.name).sort(), ["add_drills", "add_piece", "find_music", "get_coach_notes", "get_drill_report", "get_ear_training", "get_formats", "get_my_pieces", "get_note_history",
+    "get_overview", "get_piece_reports", "get_practice_log", "get_practice_plan", "get_recent_sessions", "list_drills", "set_practice_plan"]);
+  assert.deepEqual(tools.filter((t) => t.annotations.readOnlyHint !== true).map((t) => t.name).sort(), ["add_drills", "add_piece", "set_practice_plan"], "every other tool is read-only");
+  assert.deepEqual(tools.filter((t) => t.annotations.openWorldHint).map((t) => t.name), ["find_music"], "only the search leaves the server");
+  const both = await client.callTool({ name: "find_music", arguments: {} });
+  assert.equal(both.isError, true);
 
   const res = await client.callTool({ name: "get_drill_report", arguments: { drill: "bb approach" } });
   const report = JSON.parse(res.content[0].text);

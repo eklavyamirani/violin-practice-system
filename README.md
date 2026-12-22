@@ -88,6 +88,10 @@ This is the loop I built the app for:
 
 The drill format is documented in the app (**Copy format for Claude**) and in [`drills.js`](drills.js). Rhythm drills work too: give each note a length, and add rests.
 
+## The piece comes first
+
+Add the piece you're learning and it becomes the home view: short passages in order, and for each one a short session. Play it, fix the one spot that keeps going off, play it again. Search IMSLP for the music, open a MusicXML or MIDI file, or give Claude the PDF; there's no need to photograph pages. ([Guide](docs/guide.md#my-piece))
+
 ## The Piece tab
 
 Most of my practice time should end up in real music, so the app listens to pieces too. You don't need to enter the score:

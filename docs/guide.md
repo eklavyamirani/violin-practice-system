@@ -2,9 +2,32 @@
 
 Everything the app does, feature by feature, with the exact thresholds and rules. For what the app is and why it exists, start with the [README](../README.md); for the research and teaching sources behind it, [references.md](references.md). To run it locally, test it or find your way around the code, see [development.md](development.md).
 
+## My piece
+
+**My piece** is the home view once you've added the piece you're learning. It cuts the piece into short passages, in order, and gives each one a short session:
+
+1. **Play the passage.** Once through, whatever happens.
+2. **Fix one spot.** The note in the passage that keeps landing off on the same side (the Watch line's rule) opens *Fix this note*. If there's none, it's the passage's own extra drill for its hard spot, or, with neither, the passage 20% slower.
+3. **Play it again**, in context.
+
+The steps tick off from what you played today, so leaving and coming back is fine. After the third you can stop, or go on to what comes next. The results lead to the next step too.
+
+Below it, the piece passage by passage: **new**, **working on it**, or **clean** (every drill in it has a medal), with the fastest tempo it passed at. Nothing is locked and nothing counts down. **Record a run-through** opens the Piece tab with the piece's name and key filled in. Scales stay in Free practice and Path.
+
+### Adding a piece, without photographs
+
+On **My drills → Add a piece**:
+
+- **Search IMSLP** opens [IMSLP](https://imslp.org), the free score library, with your search. Use the composer's own spelling with accents: *Küchler* finds his concertinos, *Kuchler* finds nothing. The results open on IMSLP's own site, because it doesn't let other pages read its answers. Claude can search it for you through the connector.
+- **Check the copyright tag on the page.** Free to download in one country isn't free in all. A file tagged **Non-PD US** (Küchler's Op. 15, first published in 1937, is one) is probably still protected in the United States. The app never downloads a score.
+- **Open a score file:** MusicXML (`.musicxml`, `.xml`, `.mxl`) or MIDI (`.mid`). MuseScore, Sibelius, Finale and Dorico all export MusicXML. Choose the part, the bars, how long a passage is and which positions to use. The file stays on your device.
+- **From a PDF:** a PDF is a picture of the page, so the app can't read it. Attach it to a chat with Claude and ask for the piece. With the connector Claude adds it itself; without it, use **Copy piece format for Claude** and paste the answer back. A PDF or scan of the part you own works the same way.
+
+What the score reader does: one voice, the top note of a chord, ties joined. Fingerings in the file are used; the rest are the app's suggestion, staying in a position and shifting at rests and open strings where it can, so check them against your part. Bowings, repeats and grace notes aren't read. In 6/8 a beat is an 8th. MIDI has no spelling or written rhythm, so those are worked out from the key and the nearest 16th or triplet. A passage it can't write as a drill (a note off the violin, an unusual tuplet) is left out and named. Drills start at 60% of the score's tempo.
+
 ## Path
 
-**Path** (the default view) is a skill graph that takes a first-year player from one-octave scales in 1st position to two-octave scales through 3rd and 5th position. There are 77 skills in 9 stages:
+**Path** (the default view until you add a piece) is a skill graph that takes a first-year player from one-octave scales in 1st position to two-octave scales through 3rd and 5th position. There are 77 skills in 9 stages:
 
 1. 1st position, one octave: finger patterns (0 1 2‿3 4, then 1‿2, 3‿4, 0‿1), then A, D, G, C, E, F and B♭ major from the open strings
 2. arpeggios, broken thirds, harmonic and melodic minor in those keys
@@ -191,6 +214,16 @@ The **My drills** tab lets you import drills written for you, for example by Cla
 
 Built-in drills keep reports too, and any report can be imported as a drill.
 
+### With the connector
+
+If your own hosted copy has the connector (`mcp/`), Claude can do these without copying and pasting: `find_music` looks a piece up on IMSLP and lists its files with their copyright tags, `add_piece` adds a piece you've shared in the chat, `get_my_pieces` shows where each passage stands, `add_drills` adds drills and `set_practice_plan` loads a plan. Changes appear at the app's next sync.
+
+Things to ask, in a chat or on a schedule:
+
+- *“Here's my violin part (PDF). Add the first movement as a piece, 4 bars a passage, with the fingerings printed in it. Show me anything you can't read before you add it.”*
+- *“I have ten minutes. Look at my piece and my last few days, and tell me the one passage and the one spot to work on.”*
+- *“What got better in my concertino this week? Then suggest one thing for tomorrow.”*
+
 ### Practice log: a whole session or the last few days
 
 Per-drill reports hold one drill's last 5 runs. To find habits that repeat across drills, and to see whether Claude's drills helped, use **📋 Copy practice log for Claude** on My drills. Pick **This session**, **Today**, the last 3, 7, 14 or 30 days, or everything kept. The app keeps every run, note by note, for 90 days (up to 1,000 runs). The log starts from each drill's last 5 runs if you practised before this feature existed.
@@ -220,7 +253,7 @@ The **Plan** tab holds a practice schedule written for you by Claude: which days
 
 On the app platform (`eklavyamirani/app-platform`, record 0046) the **Progress** tab has a **Sync across devices** card: sign in once per device and your progress follows you. The app still keeps everything in the browser and works offline; it syncs when it starts, a few seconds after each change, and when you come back to the tab.
 
-- What syncs: XP, streak days, medals, note history, recent runs, the practice log, path progress, goals, your drills, your practice plan and what you practised of it, and piece analyses. Settings (iPad mic mode, timing calibration, A4, …) and the selected drill stay on each device.
+- What syncs: XP, streak days, medals, note history, recent runs, the practice log, path progress, goals, your drills and pieces, your practice plan and what you practised of it, and piece analyses. Settings (iPad mic mode, timing calibration, A4, …) and the selected drill stay on each device.
 - If you practised on two devices before they synced, both are kept: XP, practice counts and plan minutes add up, runs from both devices are listed, and something you deleted on one device stays deleted unless you changed it on the other.
 - Without the platform (GitHub Pages, `python3 -m http.server`) there is no sign-in and nothing leaves the browser, as before.
 

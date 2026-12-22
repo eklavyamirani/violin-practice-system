@@ -20,6 +20,16 @@ request of its own. Format:
 - Revisit if: <what would change the answer>
 ```
 
+## 2026-12-21 · The piece being learned is the home view, and music is searched, never fetched
+- Decided by: the owner, on 2026-12-21: "I want to be able to add support for searching music without needing to take pictures", and, to making the piece the home view, "I agree with your suggestions, go ahead and implement them". How it is built: an agent session, on the owner's behalf.
+- Decision: a piece (`DB.works`, format `fingerboard-coach/piece@1`, `works.js`) is an ordered list of passages holding drill titles. The drills live in My drills, so medals, reports and the practice log need nothing new. It syncs by `id`. It is not `DB.pieces`, which are recordings.
+- Decision: My piece is the first view, and the default once a piece exists. A passage's session is play it, fix one spot, play it again, worked out from the day's runs and fixes rather than stored. No countdown, target number of days or streak.
+- Decision: score files (MusicXML, .mxl, MIDI) are read on the device by `score.js`, written for this with no dependency. What it can't write as a drill it leaves out and names; it never guesses a note.
+- Decision: the connector gets `find_music`, `get_my_pieces`, `add_piece` and `set_practice_plan`. This answers the 2026-12-12 entry's "revisit if the owner wants Claude to change other things". Both writes use the app's own validation; any error saves nothing. Replacing a plan asks Claude to get a yes first.
+- Decision: `find_music` calls only `https://imslp.org/api.php`, one request at a time, two seconds apart (its robots.txt), cached for an hour. Only the search words are sent. It reads the rendered page, because a page's source says "Public Domain" for files IMSLP tags "Non-PD US".
+- Rejected: downloading scores for the player. robots.txt keeps the files from robots, and whether a file may be copied depends on the player's country: every file of the owner's own example, Küchler's Op. 15 (1937), is tagged as probably still protected in the United States. Search results inside the page: IMSLP sends no CORS header, so it would need the page's sign-in accepted by a new server route. Reading notes from a PDF in the app: that is music recognition, which Claude does in the chat with the player checking. Shipping any of the concertino's notes in this public repository.
+- Revisit if: the owner wants results inside the app, or IMSLP's API changes or goes away.
+
 ## 2026-12-21 · Progress is compared on one yardstick, and an open string is never a finger problem
 - Decided by: the owner, on 2026-12-21, agreeing to a review of the app ("I agree with your suggestions, go ahead and implement them"). The thresholds: an agent session, on the owner's behalf.
 - What was found: the practice log's trend compared `inTuneRate`, which is measured against each run's own tolerance. Playing the same way after the target went from ±25¢ to ±15¢ read as "worse". The coach's notes also told the player to move a finger for an open string.

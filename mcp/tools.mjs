@@ -1,5 +1,5 @@
-// What Claude can read over MCP, and the one change it can make: adding drills (DECISIONS.md,
-// 2026-12-12). Pure functions over the synced
+// What Claude can read over MCP, and the changes it can make: adding drills and a piece, and
+// loading a plan (DECISIONS.md, 2026-12-12 and 2026-12-21). Pure functions over the synced
 // progress document (sync.js: the app's localStorage DB without its per-device keys), so the
 // tests need no database. They reuse the app's own modules, so a report here is the same
 // report the app's "Copy … for Claude" buttons produce.
@@ -15,6 +15,7 @@ const PracticeLog = app("practicelog");
 const DrillIO = app("drills");
 const PlanIO = app("plan");
 const Ear = app("ear");
+const Works = app("works");
 
 const PACK_TITLES = (() => {
   try {
@@ -46,7 +47,7 @@ export function normalize(doc) {
   d.ear.stages = d.ear.stages || {};
   d.ear.hist = d.ear.hist || [];
   d.ear.strings = d.ear.strings || {};
-  for (const k of ["sessions", "log", "pieces", "fixes", "custom"]) if (!Array.isArray(d[k])) d[k] = [];
+  for (const k of ["sessions", "log", "pieces", "fixes", "custom", "works"]) if (!Array.isArray(d[k])) d[k] = [];
   for (const k of ["notes", "ex", "days", "runs", "customMeta", "planLog", "goals"]) if (!d[k] || typeof d[k] !== "object") d[k] = {};
   // Progress from before the practice log existed: start it from the per-drill reports, as the app does
   if (!d.log.length && Object.keys(d.runs).length) d.log = PracticeLog.backfill(d.runs, Date.now());
@@ -58,6 +59,8 @@ const customKey = (d) => recKey(DrillIO.toExercise(d).id);
 const medalOf = (rec) => (rec && rec.best ? TIERS[rec.best] : "none");
 const landingsOf = (rec) => rec.notes.map((a) => ({ note: a[0], string: a[1], finger: a[2], position: a[3], cents: a[4], inTune: !!a[5], wrongNoteFirst: a[6], shift: a[7] }));
 const avgAbs = (ls) => r1(mean(ls.filter((l) => l.cents !== null && l.cents !== undefined).map((l) => Math.abs(l.cents))));
+
+const recOf = (d) => (title) => d.ex[`custom|${Works.drillId(title)}`];
 
 function streak(days, now) {
   const d = new Date(now);
@@ -87,6 +90,7 @@ export function overview(doc, now) {
     },
     myDrills: d.custom.length,
     plan: d.plan ? { title: d.plan.title, goal: d.plan.goal || null, schedule: d.plan.schedule } : null,
+    learning: d.works.map((w) => { const p = Works.progress(w, recOf(d)); return { title: w.title, composer: w.composer || null, passagesClean: `${p.clean} of ${p.total}` }; }),
     latestPiece: d.pieces[0] ? { title: d.pieces[0].report.title, date: stamp(Date.parse(d.pieces[0].report.date)) } : null,
     earTraining: { pitchStagesStarted: earStarted, questionsAnswered: d.ear.hist.length },
     note: "Everything here is what the app has synced from the player's devices. Ear-training recordings of the violin stay on the device and are not synced.",
@@ -203,7 +207,7 @@ export function drillReport(doc, { drill }) {
 
 // ------------------------------------------------------------------ get_formats
 export function formats() {
-  return { drillFormat: DrillIO.FORMAT_DOC, planFormat: PlanIO.FORMAT_DOC, howToUse: "Add a drill with add_drills (or the player pastes it in My drills → Import). The player imports a plan in the Plan tab → Import, by pasting the JSON." };
+  return { drillFormat: DrillIO.FORMAT_DOC, pieceFormat: Works.FORMAT_DOC, planFormat: PlanIO.FORMAT_DOC, howToUse: "Add a drill with add_drills, a piece with add_piece, and load a plan with set_practice_plan. The player can also paste any of them in the app: My drills → Import, My drills → Add a piece, and the Plan tab → Import." };
 }
 
 // ------------------------------------------------------------ add_drills
@@ -230,6 +234,52 @@ export function addDrills(doc, { text }, now) {
     doc: d,
     result: { added, replaced, warnings: r.warnings, note: "Saved to the player's synced progress. The drills appear in My drills on each device at its next sync (on opening the app, or a few seconds after practising)." },
   };
+}
+
+const SYNCED = "on each device at its next sync (on opening the app, or a few seconds after practising)";
+const REFUSED = (what, tool) => `Nothing was changed. Fix the errors (get_formats has the ${what} format) and call ${tool} again.`;
+const titlesOf = (doc) => (doc && Array.isArray(doc.custom) ? doc.custom : []).filter((c) => c && c.title).map((c) => c.title);
+
+// ------------------------------------------------------------- add_piece
+// The app's My drills → Add a piece (works.js), on the raw document like addDrills.
+export function addPiece(doc, { text }, now) {
+  const r = Works.parseImport(text, { known: titlesOf(doc) });
+  if (r.errors.length) return { result: { errors: r.errors, warnings: r.warnings, note: REFUSED("piece", "add_piece") } };
+  const d = structuredClone(doc && typeof doc === "object" ? doc : {}), { work, replaced } = Works.install(d, r, now);
+  return { doc: d, result: { [replaced ? "replaced" : "added"]: work.title, passages: work.passages.map((p) => ({ title: p.title, bars: p.bars || null, drills: p.drills })), warnings: r.warnings, note: `Saved. The piece appears under My piece on the Practice tab ${SYNCED}.` } };
+}
+
+// ----------------------------------------------------- set_practice_plan
+// The app's Plan tab → Import (index.html importPlan).
+export function setPlan(doc, { text }, now) {
+  const r = PlanIO.parseImport(text, { knownDrills: titlesOf(doc) });
+  if (r.errors.length) return { result: { errors: r.errors, warnings: r.warnings, note: REFUSED("plan", "set_practice_plan") } };
+  const before = doc && doc.plan ? doc.plan.title : null;
+  const added = r.drills.length ? addDrills(doc, { text: JSON.stringify(r.drills) }, now) : null;
+  if (added && !added.doc) return { result: { errors: added.result.errors, warnings: r.warnings, note: REFUSED("plan", "set_practice_plan") } };
+  const d = added ? added.doc : structuredClone(doc && typeof doc === "object" ? doc : {});
+  d.plan = { ...r.plan, start: r.plan.start || dayKey(now), id: now };
+  return { doc: d, result: { plan: d.plan.title, starts: d.plan.start, replacedPlan: before, drillsSaved: r.drills.map((x) => x.title), warnings: r.warnings, note: `Saved. The plan appears ${SYNCED}.` } };
+}
+
+// --------------------------------------------------------- get_my_pieces
+export function myPieces(doc, { title, now }) {
+  const d = normalize(doc), q = lower(title), rec = recOf(d);
+  const pieces = d.works.filter((w) => !q || lower(w.title).includes(q)).map((w) => {
+    const p = Works.progress(w, rec), next = w.passages.findIndex((_, i) => p.passages[i].status !== "clean");
+    return {
+      title: w.title, composer: w.composer || null, key: w.key || null, goal: w.goal || null, source: w.source || null, added: dayKey(w.added), passagesClean: `${p.clean} of ${p.total}`,
+      next: next < 0 ? "every passage is clean: time for a run-through (Piece tab), then a higher medal or tempo" : w.passages[next].title,
+      passages: w.passages.map((x, i) => {
+        const keys = x.drills.map((t) => `custom|${Works.drillId(t)}`), runs = d.log.filter((r) => keys.includes(r.key)), last = Math.max(0, ...runs.map((r) => r.t));
+        return {
+          title: x.title, bars: x.bars || null, goal: x.goal || null, status: p.passages[i].status, cleanAtBpm: p.passages[i].bpm || null, lastPractised: last ? stamp(last) : null, runsLast7Days: runs.filter((r) => r.t > now - 7 * DAY_MS).length,
+          drills: x.drills.map((t) => ({ title: t, medal: medalOf(rec(t)), runs: (rec(t) || {}).runs || 0 })),
+        };
+      }),
+    };
+  });
+  return { pieces, howToRead: "Passages in the order of the piece; the first drill of each is the passage as written, any others take a hard spot apart. new = not played yet, working = played, clean = every drill has a medal. Pass a drill's title to get_drill_report for its notes. No pieces: offer to add one (add_piece)." };
 }
 
 // ------------------------------------------------------------ get_piece_reports
