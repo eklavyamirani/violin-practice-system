@@ -34,6 +34,16 @@ Then open http://localhost:8765 and allow microphone access. Chrome and Safari b
 - `cd mcp && npm ci && npm test` checks Claude's connector: every tool on a fixture built with the app's own modules (`add_drills` adds and replaces by title like the app's Import, and saves nothing if any drill is invalid), and the HTTP server with a stand-in Pocket ID (tokens for another resource, another issuer, expired, or from someone outside the allowed group are refused before anything is read). With `TEST_DATABASE_URL` set to a database that has `db/migrations` applied, it also checks that the server reads and writes only the caller's own row, cannot write in a read, and redoes an added drill when a device saved in between.
 - `node test/curriculum.test.js` checks the Path graph (every skill can be fingered, prerequisites come first, keys need the positions claimed), its drills in both directions, the run metrics, and how skills progress.
 
+## The README's clip
+
+```bash
+npm --prefix demo ci && npm --prefix mcp ci
+node demo/loop/capture.mjs     # films the app, about 40 s
+node demo/loop/compose.mjs     # cuts docs/media/loop.gif, and an mp4 in demo/out/loop/
+```
+
+It runs the app with its own sync and Claude's connector on this machine, on made-up practice. Claude's session is kept in `demo/loop/agent-round.json` and replayed; `capture.mjs --agent` asks Claude again. To use a real violin instead of scripted playing, set `TAKE_BEFORE`, `TAKE_DRILL` and `TAKE_AFTER` to WAV files (the header of `capture.mjs` says what to play).
+
 ## Files
 
 - `index.html`: the app (UI, drills, scoring, progress)

@@ -1,152 +1,99 @@
 # Fingerboard Coach
 
-**A violin practice app that listens while you play, tells you which notes were off and by how much, and helps you turn that into drills that fix them.**
+**A practice app that listens to my violin, and an agent that turns what it hears into the next drill. Then the app measures whether the drill worked.**
 
-It runs in the browser on a Mac, iPhone or iPad. There's nothing to install and no account, and your practice stays on your device.
+[**Try it**](https://github.ekkylab.uk/violin-practice-system/) (runs in the browser, no account) · [Try it without a violin](https://github.ekkylab.uk/violin-practice-system/?sim) · [Guide](docs/guide.md) · [Decisions](DECISIONS.md) · [Development](docs/development.md)
 
-**[Try it →](https://github.ekkylab.uk/violin-practice-system/)** (allow the microphone; add `?sim` to the URL to try it without a violin)
+<img src="docs/media/loop.gif" width="100%" alt="The loop in 15 seconds. A scale is played and two notes land sharp. Claude reads the practice log and finds one habit behind them: the 2nd finger lands about 30 cents sharp on two strings. It writes a drill, which appears in the app and is practised. The same scale again: F sharp went from 32 cents sharp to 5 cents.">
 
-![Fingerboard Coach on a phone](https://github.com/user-attachments/assets/8f1286b7-dfb3-45f0-b664-905e2857804b)
+<sub>The app, the connector and Claude's session are real ([its transcript](demo/loop/agent-round.json)), with the waiting cut out. The playing is scripted: synthesized audio with a deliberate mistake.</sub>
 
-## Why I built it
+## The problem
 
-I'm an adult learning the violin. I'm in my first few years, working on scales in 1st, 3rd and 5th position and on pieces like *The Two Grenadiers* and *Witches' Dance*. I have a lesson with my teacher every week. The rest of the week I practise alone.
+I'm an adult learning the violin. I have one lesson a week and practise alone in between. My teacher hears a high 2nd finger straight away. At home I'd notice something was off, but not which note, which way or by how much, and then spend the week repeating the mistake.
 
-My motivation for how I practise comes from **Molly Gebrian**, a violist with a background in cognitive neuroscience. In [*Learn Faster, Perform Better: A Musician's Guide to the Neuroscience of Practicing*](https://academic.oup.com/book/57630) (Oxford University Press, 2024), she treats practice as problem solving, not playing things through. You find the exact spot that's going wrong, work on it in short focused repetitions with breaks, and use your mistakes as information.
+A tuner tells you about one note. I wanted something that finds the habit, gives me practice for it, and checks whether that practice helped.
 
-That's hard to do alone. In a lesson, my teacher hears a high 2nd finger straight away. At home I don't, or I notice something's off but not which note, which way or by how much. If I can't name the problem, I can't design practice for it, so I'd spend the week carefully repeating the same mistake.
+The idea comes from a book: [*Learn Faster, Perform Better: A Musician's Guide to the Neuroscience of Practicing*](https://academic.oup.com/book/57630) by Molly Gebrian, a violist with a background in cognitive neuroscience. It treats practice as problem solving instead of playing things through: find the exact spot that goes wrong, work on it in short, focused repetitions with breaks, and use mistakes as information. This app is my attempt to do that when nobody else is in the room.
 
-So I built something that sits in on my practice between lessons:
+## The loop
 
-- **It hears every note** and names what went wrong: which note, which finger, how many cents and roughly how many millimetres.
-- **It turns that into practice.** Its coach notes are the starting point for drills aimed at exactly that problem. I design them with Claude, then measure whether they helped.
-- **It listens to whole pieces**, not only exercises, and points me to the moments worth hearing again.
-- **It keeps the violin under my chin**: I start a drill by playing its first note.
-- **It's honest.** Plain numbers, stated criteria and no streak guilt. It's there to make the next lesson better, not to replace my teacher.
+```mermaid
+flowchart LR
+  P["I play"] --> M["App scores each note<br/>cents, timing, landing"]
+  M --> C["Coach's notes<br/>and practice log"]
+  C -->|"MCP or copy/paste"| A["Claude finds the pattern<br/>and designs a drill"]
+  A -->|"validated by the app"| D["Drill or practice plan"]
+  D --> P
+  M -.->|"target notes before and after the drill"| C
+```
 
-## See it in action
+1. **Measure.** The app names the note, the finger, the direction and the distance: *"F♯4 (D string, finger 2, 1st) lands 32¢ sharp every time, about 4.7 mm too far toward the bridge."*
+2. **Design.** Claude reads the practice log across drills, looks for the habit behind the mistakes, and writes a drill for it. In the clip, two sharp notes on two strings turn out to be one finger.
+3. **Check.** The log compares the drill's target notes before and after it was added, across all my practice. That feeds the next drill.
 
-<table>
-<tr>
-<td width="50%" valign="top">
+## How it grew
 
-**1 · Every note scored**
+It started as a scale trainer, because I hadn't developed the ear for notes in 3rd and 5th position. Everything after that came from getting stuck while practising.
 
-<img src="docs/media/scale-run.gif" alt="Playing a D major scale: notes light up green or amber, then the results and coach's notes show F sharp and C sharp landing 32 cents sharp, about 4.7 mm too far toward the bridge" width="100%">
+| Where I got stuck | What I built |
+|---|---|
+| I couldn't hear whether 3rd and 5th position notes were in tune | Scales scored note by note, in cents |
+| Dotted rhythms and long notes went wrong in a real piece | Rhythm drills made from its passages |
+| One drill's report couldn't show habits across a week | A 90-day practice log, with patterns across drills |
+| I slid into tune after landing, and the app scored it as correct | Scoring where the finger first touches down |
+| Moving reports and drills to and from Claude by hand | An MCP connector: Claude reads practice and adds drills |
+| Drills improved, but the goal was music | The piece I'm learning is now the home view |
 
-A D major scale with a high 2nd finger. The coach's notes say every F♯ and C♯ lands 32¢ sharp, about 4.7 mm too far toward the bridge.
+## Product decisions
 
-</td>
-<td width="50%" valign="top">
+- **The app measures and the agent designs.** Scoring and the coach's notes are rules in plain code, so the same playing gets the same feedback. Claude works on top of those numbers, and the app validates everything it writes. If a drill is invalid, nothing is saved.
+- **Progress has to mean I got better.** The log once compared in-tune rates against each run's own target. When the target tightened from ±25¢ to ±15¢, identical playing read as "worse". Trends now use one fixed yardstick.
+- **Recordings stay on the device.** Practice data syncs only if you sign in on a hosted copy. Audio never does.
+- **Say what's evidence and what's a guess.** Each practice rule [names its source](docs/references.md) and how strong it is, or says it's my own default.
 
-**2 · A whole piece, then where to listen**
+[DECISIONS.md](DECISIONS.md) has the rest, with what was rejected and what would change the answer.
 
-<img src="docs/media/piece.gif" alt="Recording The Two Grenadiers in the Piece tab: a live pitch trace, then a report with coach's notes and a list of moments to check, each with a play button" width="100%">
+## What it costs to run
 
-Record yourself playing anything, with no sheet music. It finds the habits (B♭ runs 22¢ sharp every time) and lists the moments to listen back to.
+A language model is used for one step only: finding the pattern and designing the practice.
 
-</td>
-</tr>
-<tr>
-<td width="50%" valign="top">
+| Part | How it runs | Cost |
+|---|---|---|
+| Listening, scoring, coach's notes, progress | Plain code in the browser, no model | $0 per run |
+| Public copy | Static files on GitHub Pages | $0 |
+| One round with Claude | In your own Claude account; the app has no API key | About $0.10 at API prices |
+| Hosted copy: sync and connector (optional) | The Azure platform below, shared with my other apps | The only server to pay for |
 
-**3 · Coach notes → a drill that fixes it**
+The $0.10 is one measured round, the one in the clip: 8 seconds, 48,000 tokens read and 1,000 written. A longer practice history costs more. I can play a hundred runs, get notes on every one, and pay for a model only when I ask what to work on next.
 
-<img src="docs/media/drill.gif" alt="Pasting a drill written by Claude into My drills, importing it, and practising it: every B flat lands in tune" width="100%">
+## How it's built
 
-The habit goes to Claude, a drill for it comes back. It's practised and scored like any other drill.
+**The app** is plain JavaScript with no build step and no runtime dependencies. Pitch detection, scoring and coaching run in the browser and work offline.
 
-</td>
-<td width="50%" valign="top">
+**The hosted copy** adds sign-in, sync across devices and the [MCP connector](mcp/). It runs on an app platform I built on Azure, shared with my other apps. The platform's repository is private for security. This one shows the app's side of the contract:
 
-**4 · A practice plan from Claude**
+- CI builds the images and signs their provenance, with [no cloud credentials here](.github/workflows/platform-images.yml).
+- An image runs only after I promote it.
+- A pull request can get its own preview with a separate database, [cleaned up automatically](.github/workflows/preview-cleanup.yml).
+- Each person's data is one row, protected by [row-level security](db/migrations/0001-state.sql).
 
-<img src="docs/media/plan.gif" alt="The Plan tab: a six-day plan, the week's calendar with completed days, and copying the plan report for Claude" width="100%">
+**The code is written with Claude Code.** I decide what to build, what to reject and when it's good enough. Agents implement it and record what they checked. The same kind of loop runs on the product:
 
-Claude writes the week's schedule, the app times each step and a report goes back for the next plan.
+- A [scout](scout/) researches what learners struggle with and proposes features, each with its strongest reason *not* to build. Of its first five proposals I approved three, parked one and rejected one.
+- A [demo runner](demo/) turns a proposal into a 60-second narrated video, so I can judge it before it's built for real.
 
-</td>
-</tr>
-</table>
+## Limits
 
-<sub>These clips were recorded with sample progress and scripted audio (a synthesized violin-like tone with deliberate mistakes), so the same run gives the same result every time. On a real violin, the app does exactly the same thing through the microphone.</sub>
+- **One user so far.** The before/after comparison shows whether a note improved, not that the drill caused it.
+- **I still start each round.** Nothing designs or schedules drills by itself.
+- **Automated tests use synthesized audio.** Pitch detection is held to within 3¢ on those tones. A real violin in a noisy room is harder.
+- **The tests run locally, not in CI yet.**
 
-## From coach notes to drills
+## Run it
 
-This is the loop I built the app for:
+```bash
+python3 -m http.server 8765   # then open http://localhost:8765, or /?sim without a violin
+```
 
-1. **Play.** A scale, a passage or a whole piece.
-2. **Read the coach's notes.** They don't stop at a score. They name the problem in terms I can act on:
-   - *"F♯4 (D string, finger 2, 1st) lands 32¢ sharp every time, about 4.7 mm too far toward the bridge. Aim a hair lower."*
-   - *"Your shift down to …"*: whether it overshoots or stops short, and by how much.
-   - *"You played F instead of F♯"*: the wrong note, and which way the finger pattern is off.
-   - Rushing or dragging against the click, and whether shifts are making you late.
-   - In a piece, notes that are *consistently* sharp or flat, which is a habit, not a slip.
-3. **Design a drill for it.** Press **📋 Copy report for Claude** and paste it into a conversation. The report holds the drill, your recent runs note by note and the coach's notes. Claude writes a drill aimed at that problem in the app's drill format, for example the approach note into the sharp B♭, repeated, or the shift that keeps overshooting with a guide note. Paste it into **My drills → Import**. If something's wrong with it, the app gives error messages you can paste back.
-4. **Practise it**, scored note by note, with medals that tighten the target: 🥉 ±25¢ → 🥈 ±15¢ → 🥇 ±10¢.
-5. **Check whether it worked.** The **practice log** compares each imported drill's target notes before and after you added it, across *all* your practice, not just the drill. Paste a week's log into Claude to find the problems that keep coming back and plan the next round.
-
-The drill format is documented in the app (**Copy format for Claude**) and in [`drills.js`](drills.js). Rhythm drills work too: give each note a length, and add rests.
-
-## The piece comes first
-
-Add the piece you're learning and it becomes the home view: short passages in order, and for each one a short session. Play it, fix the one spot that keeps going off, play it again. Search IMSLP for the music, open a MusicXML or MIDI file, or give Claude the PDF; there's no need to photograph pages. ([Guide](docs/guide.md#my-piece))
-
-## The Piece tab
-
-Most of my practice time should end up in real music, so the app listens to pieces too. You don't need to enter the score:
-
-- **Record** a whole piece or a passage, with or without a metronome. The app splits it into notes as you play.
-- **Intonation:** each note against the nearest in-tune pitch, measured on the steady middle of the note (vibrato is measured at its centre). Notes that are consistently sharp or flat are listed, and so are notes outside the key if you pick one.
-- **Timing:** with the metronome, each note against the click. Without it, your own pulse, how steady it was, and where you sped up or slowed down.
-- **Moments to check:** the places worth hearing again, each with a ▶ button that plays that spot of the recording. A note 40¢ flat, a rushed bar, a stretch where the tempo crept up. Any note in the note chart can be played back too.
-- **📋 Copy report for Claude** to talk through the performance and get drills for the weak spots. Record it again later and compare.
-
-Past performances of the same piece are kept, so you can see a passage improve. The recordings are kept too, on your device only, and *Then and now* plays an earlier performance and then today's.
-
-## Everything else it does
-
-- **🎼 Scales in any key and positions.** Pick a key and scale type, any range of strings and one to four positions. You get drills for each string, shifting drills, the full scale up and from the top, its rhythms, and an adaptive Note Hunt that picks your weakest notes more often. Next up suggests what to play after each run, and sends you to the build-up drill when misses cluster there.
-- **⏱ Tempo and rhythm.** A metronome mode scores pitch *and* timing, and the tempo goes up only after 3 clean runs in a row. Rhythm drills cover dotted rhythms, long notes, rests and repeated notes, with ready-made packs for passages of real pieces.
-- **👂 Ear training with your own violin.** *Flat or sharp*: hear a scale and catch the wrong note, down to a few cents. *Which string*: tell the G string from the D by its sound. Both quizzes can use recordings of your own instrument.
-- **📅 Practice plans.** Claude writes a schedule, a timed Today card walks you through each session, and a plan report goes back for the next one.
-- **🙌 The violin stays under your chin.** Hands-free start: play a drill's first note to begin, or the next drill's first note to move on.
-- **🔒 Your data stays yours.** Everything works offline in the browser. On my own hosted copy, optional sign-in syncs progress across devices; the public copy has no sign-in at all. No AI runs inside the app: you choose what to paste to Claude.
-
-The [full guide](docs/guide.md) covers every feature, with the exact thresholds and rules.
-
-## Built on how practice works
-
-The **Why it works** tab in the app explains the research behind each choice:
-
-- **Specific, immediate feedback.** "Something's off" isn't enough: you need which way and how far.
-- **Score the first landing.** In real playing there's no time to fix a note, so where your finger touches down is what counts, even if you slide it into tune afterwards. **Place** mode drills the opposite of sliding: stop, place, bow, and if it's off, lift it and place it again.
-- **Move the finger, not the hand.** The coach checks whether the notes after an accidental (F♮ on the E string in a sharp key, say) or after a shift go off with it, against the same notes elsewhere.
-- **Practise the hard part on its own**, then put it back in context: a drill for the problem, then the scale or passage again.
-- **Accuracy first, then speed.** The tempo goes up in small steps, and only once the notes are clean.
-- **Coming down is its own skill.** String players play descending passages measurably sharper (Kantorski 1986; Sogin 1989), so scales are also practised from the top.
-- **Take the help away gradually.** Once a drill is done, hide the fingering or the needle so you don't come to depend on the feedback.
-- **Short sets, short breaks** (Molly Gebrian's microbreaks). Before a run, a *Watch* line names the note a drill keeps missing on one side. *Fix this note* and *Fix this progression* run that note, or the move into it, as three clean repetitions, a 10-second break and three more ([guide](docs/guide.md#watch-line-and-fix-a-note)).
-
-Every card on that tab names its sources and how strong they are (a study, a review, an expert's book, or established teaching advice), and says so when a rule is the app's own. The full list, with what each source was used for and whether it was read in full, is in [docs/references.md](docs/references.md). Thresholds that don't come from a published source are labelled as starting defaults. You can tune them, and synthetic audio in the tests checks them.
-
-## Try it
-
-- **In your browser:** [github.ekkylab.uk/violin-practice-system](https://github.ekkylab.uk/violin-practice-system/). Chrome and Safari both work. On an iPad, turn on **iPad mic mode** in Settings.
-- **Locally:**
-
-  ```bash
-  python3 -m http.server 8765
-  ```
-
-  Then open http://localhost:8765. The app has no build step and no dependencies.
-
-[Development](docs/development.md) covers the tests, the file layout and the microphone diagnostics page.
-
-## How it's made
-
-I build Fingerboard Coach with Claude Code, one small, tested pull request at a time. Each change says what it was checked with. Alongside the app:
-
-- **[Product Scout](scout/)** researches what violin learners at my stage struggle with and proposes features, each with evidence and its strongest reason *not* to build.
-- **[The demo runner](demo/)** turns a proposal into a 60-second narrated video recorded against the real app, so I can decide from my phone.
-- **[DECISIONS.md](DECISIONS.md)** records how the project is run and the alternatives that were rejected.
+Tests, file layout and microphone diagnostics are in [Development](docs/development.md).

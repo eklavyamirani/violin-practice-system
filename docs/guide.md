@@ -162,6 +162,10 @@ Choose **⏱ Tempo** under Mode to practise with a metronome. After a four-click
 
 ## Piece tab
 
+<img src="media/piece.gif" width="260" alt="Recording The Two Grenadiers in the Piece tab: a live pitch trace, then a report with coach's notes and a list of moments to check, each with a play button">
+
+<sub>Scripted audio, recorded before My piece became the home view.</sub>
+
 Record yourself playing a whole piece; you don't need to enter the music. The app splits the recording into notes and reports:
 
 - **Intonation:** each note against the nearest equal-tempered pitch, measured on the steady middle of the note (vibrato is measured at its centre). It also lists notes that are consistently sharp or flat, and notes outside the key if you pick one. With a key, it compares the notes after an out-of-key note with the same notes elsewhere, and the same notes going up and coming down (see *When it goes off*).
@@ -240,6 +244,8 @@ Per-drill reports hold one drill's last 5 runs. To find habits that repeat acros
 A loop that works: paste a week's log and ask Claude for the consistent problems and drills for them; practise those for a week or two; then paste a new log covering both periods and ask what changed. Claude can also write rhythm drills for any passage: give every note a `beats` length and add `{"rest": …}` entries (see the format).
 
 ## Practice plans with Claude
+
+<img src="media/plan.gif" width="260" alt="The Plan tab: a six-day plan, the week's calendar with completed days, and copying the plan report for Claude">
 
 The **Plan** tab holds a practice schedule written for you by Claude: which days you practise, for how long, and what each session covers. Plans use the scale setups you choose, the same as the Scale card in Free practice. Nothing has to be unlocked on the Path first.
 
