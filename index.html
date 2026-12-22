@@ -3886,7 +3886,7 @@ $("#cfgStrHi").onchange = (e) => changeConfig({ strings: [$("#cfgStrLo").value, 
 applyConfig();
 if (exById(DB.selected).path) selectEx(DB.selected); // a path skill brings its own tempo
 else renderAll();
-if (DB.settings.tunedDay !== dayKey()) setMsg(`Press Start (or Space) when you're ready. New day? <button class="txtbtn" data-tune>Check your tuning</button> first: a low string makes every note on it look flat.`);
+if (DB.settings.tunedDay !== dayKey()) setMsg(`<span>Press Start (or Space) when you're ready. New day? <button class="txtbtn" data-tune>Check your tuning</button> first: a low string makes every note on it look flat.</span>`);
 loadPacks();
 
 // Sync across devices (sync.js): only where the app platform serves a runtime config.
