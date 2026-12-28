@@ -48,5 +48,64 @@ eq("staff grows to fit", tall.height > short.height, true);
 eq("note centres step evenly", [tall.x(1) - tall.x(0) > 0, tall.width > tall.x(1)], [true, true]);
 eq("key signature drawn in the head", (St.render([N("G4")], { sigAcc: sig("D", "major") }).head.match(/<path/g) || []).length, 3);
 
+// ---------- Rhythm drills written out as sheet music (all made up) ----------
+// "A4:1 r:.5 B4:1/3" → the notes with their place and length in beats, as drills.js lays them out
+const tune = (txt) => {
+  let at = 0;
+  const items = [];
+  for (const w of txt.split(" ")) {
+    const [n, l] = w.split(":"), [a, b = 1] = l.split("/").map(Number), beats = Math.round((a / b) * 12) / 12;
+    if (n !== "r") items.push({ ...N(n), at, beats });
+    at += beats;
+  }
+  return [items, at];
+};
+// The written notes and rests as text: 4 = quarter, . = dotted, t = in a triplet, ~ = tied to the next, r = a rest
+const NAMES = { 3: "16", 4: "8t", 6: "8", 8: "4t", 9: "8.", 12: "4", 18: "4.", 24: "2", 36: "2.", 48: "1" };
+const written = (txt, bar = 4) => { const [items, total] = tune(txt), els = St.notate(items, { bar, total }); return els && els.map((e) => (e.i === null ? "r" : "") + NAMES[e.len] + (e.tie ? "~" : "")).join(" "); };
+eq("each value is itself", written("A4:4 A4:3 A4:1 A4:2 A4:1.5 A4:.5 A4:.75 A4:.25 A4:3"), "1 2. 4 2 4. 8 8. 16 2.");
+eq("a note over the bar line is tied", written("A4:3 B4:2 A4:3"), "2. 4~ 4 2.");
+eq("lengths without a value of their own are tied", written("A4:2.5 B4:1.25 C5:.25"), "2~ 8 8~ 8. 16");
+eq("plain syncopation stays whole", written("A4:.5 B4:1 A4:.5 B4:2"), "8 4 8 2");
+eq("a 16th's syncopation over the beat shows the beat", written("A4:.75 B4:.5 A4:.75 B4:2"), "8. 16~ 16 8. 2");
+eq("triplets", written("A4:1/3 B4:1/3 C5:1/3 A4:2/3 B4:1/3 A4:2"), "8t 8t 8t 4t 8t 2");
+eq("rests don't hide the beat", written("A4:.25 r:1.75 A4:1 r:1"), "16 r16 r8 r4 4 r4");
+eq("a rest inside a triplet", written("A4:1/3 r:1/3 B4:1/3 A4:3"), "8t r8t 8t 2.");
+eq("a whole bar's rest is one rest, in 3/4 too", [written("A4:4 r:4 A4:4"), written("A4:3 r:3 A4:3", 3)], ["1 r1 1", "2. r2. 2."]);
+eq("a pickup starts with the rests before it", written("r:3 A4:1 B4:4"), "r2 r4 4 1");
+eq("a length that can't be written: null", St.notate([{ ...N("A4"), at: 0, beats: 5 / 12 }], { bar: 4, total: 5 / 12 }), null);
+// Whatever is written adds up to the drill, and never crosses a bar line
+for (const [txt, bar] of [["A4:2.5 B4:3.75 C5:.75 D5:1", 4], ["A4:1.5 B4:1.5 r:2.25 C5:.75", 3], ["A4:1/3 B4:5/3 C5:2 D5:1.75 r:.25", 2]]) {
+  const [items, total] = tune(txt), els = St.notate(items, { bar, total });
+  eq(`adds up: ${txt}`, [els.reduce((s, e) => s + e.len, 0), els.every((e) => Math.floor(e.at / (bar * 12)) === Math.floor((e.at + e.len - 1) / (bar * 12)))], [Math.round(total * 12), true]);
+}
+
+const beamed = (txt) => { const [items, total] = tune(txt), els = St.notate(items, { bar: 4, total }); return St.beams(els).map((g) => g.map((e) => NAMES[e.len]).join("")); };
+eq("beams follow the beat", beamed("A4:.25 B4:.25 A4:.25 B4:.25 A4:.5 B4:.5 A4:.75 B4:.25 A4:1"), ["16161616", "88", "8.16"]);
+eq("a rest or a quarter ends a beam; one note alone has none", beamed("A4:.5 r:.5 A4:.25 r:.25 B4:.5 A4:1 B4:1"), []);
+
+const sheet = (txt, bar = 4, key = null) => { const [items, total] = tune(txt); return St.render(items, { sigAcc: key, rhythm: { bar, total } }); };
+const count = (svg, re) => (svg.match(re) || []).length;
+const two = sheet("A4:.25 B4:.25 A4:.25 B4:.25 A4:1 B4:2 A4:4");
+eq("16ths have two beams, bar lines and an end bar, a stem on all but the whole note", [count(two.body, /class="bm"/g), count(two.body, /class="bl/g), count(two.body, /class="st"/g)], [1 + 3, 1 + 2, 6]);
+eq("one group per note, also when it's written as two tied ones", [count(sheet("A4:3 B4:2 A4:3").body, /class="sn"/g), count(sheet("A4:3 B4:2 A4:3").body, /class="ti"/g)], [3, 1]);
+eq("time signature in the head: clef, two digits", [count(two.head, /<path/g), count(sheet("A4:3", 3, sig("D", "major")).head, /<path/g)], [3, 5]);
+eq("note centres go up", [...Array(6)].map((_, i) => two.x(i + 1) > two.x(i)), Array(6).fill(true));
+eq("no rhythm: no stems, bar lines or time signature", count(St.render([N("A4")]).body + St.render([N("A4")]).head, /class="(st|bl|bm)"/g), 0);
+// In print an accidental lasts to the end of its bar; the next bar gets a courtesy accidental
+const [acc] = tune("G♯4:1 A4:1 G♯4:1 G4:1 G4:1 G♯4:1 G♯4:2 G4:4");
+eq("accidentals by the bar", St.accidentals(acc, sig("D", "major"), (it) => Math.floor(it.at / 4)), [1, null, null, 0, null, 1, null, 0]);
+// Every rhythm pack that comes with the app can be written out
+const fs = require("fs"), path = require("path"), dir = path.join(__dirname, "../packs"), D = require("../drills.js");
+const unwritten = [];
+let packs = 0;
+for (const f of fs.readdirSync(dir).filter((x) => x !== "index.json" && x.endsWith(".json"))) for (const d of D.parseImport(fs.readFileSync(path.join(dir, f), "utf8")).drills) {
+  const ex = D.toExercise(d);
+  if (!ex.rhythm) continue;
+  packs++;
+  if (!St.notate(ex.notes, ex.rhythm)) unwritten.push(d.title);
+}
+eq("the app's rhythm packs", [packs > 0, unwritten], [true, []]);
+
 if (fails) { console.log(`${fails} failed`); process.exit(1); }
 console.log("staff: all passed");

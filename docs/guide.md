@@ -95,7 +95,7 @@ Fix repetitions are kept apart from your progress: they never change the note hi
 A drill whose notes have lengths (`beats`) is a rhythm drill. It's for practising the rhythm of a passage from a piece: dotted rhythms, long notes, repeated notes and rests.
 
 - It is always played with the metronome. After one bar of count-in, a playhead moves over the written rhythm, with the count ("1 & 2 &") underneath.
-- **🔊 Hear it** plays the passage with the click first, each note lasting its full written length.
+- **🔊 Hear it** plays the passage with the click first, each note lasting its full written length. It only plays: the microphone stays off if it was off. Afterwards you can try the notes out as often as you like; hands-free start waits until you press **Start** (or pick another drill), so nothing is scored by accident.
 - The same pitch may repeat. The app hears a repeated note as a dip in loudness, so each one needs its own bow or a small stop in the bow (as in a hooked bowing).
 - After the run, the whole recording is lined up with the written rhythm. Each note is scored on pitch, on when it starts (±60–120 ms, depending on tempo and medal level) and, for notes of 1½ beats or more, on how long it sounds (80 / 85 / 90% of its length at 🥉 / 🥈 / 🥇).
 - The results show the written rhythm against what you played, and how long each kind of note lasted (8th, quarter, half…). The coach names the problem: long notes cut short (moving on early, or the sound fading while the next note still waits), long notes shrinking next to short ones, dotted rhythms played too even (the long:short ratio, 3 : 1 exact, about 2 : 1 for a triplet feel), and repeated notes that rush.
@@ -117,7 +117,9 @@ To add one, save it as `packs/<id>.json` and add the file name to `packs/index.j
 
 Every drill also shows on a treble staff above the target, with the key signature of the drill's key (a minor key gets its natural-minor signature, so a melodic or harmonic minor's raised notes show as accidentals). The staff follows along: the current note is orange and each note you've played turns green, amber or red like its chip. Long drills scroll to keep the current note in view. Imported drills without a `key` get no signature and show every sharp or flat.
 
-There are no barlines, so a note that differs from the key signature always shows its accidental, and a note that goes back to the signature after an altered one on the same line or space gets a courtesy accidental (coming down A melodic minor: G♮ after G♯). Noteheads have no stems: the staff shows pitch only. Rhythm drills still show their rhythm in the lanes above it.
+**A rhythm drill is written out as sheet music**: note values, stems, beams by the beat, flags, dots, ties, triplets, rests, bar lines and a time signature. An accidental lasts to the end of its bar, as in print, and the next bar gets a courtesy accidental. A few things differ from a printed page: a beat is always a quarter note (6/8 read from a score file shows its 8ths as quarters), 8ths are beamed by the beat rather than in fours, and there are no slurs, bowings or dynamics, because the drill format doesn't hold them.
+
+Other drills have no written rhythm, so they show noteheads without stems and no barlines. There, a note that differs from the key signature always shows its accidental, and a note that goes back to the signature after an altered one on the same line or space gets a courtesy accidental (coming down A melodic minor: G♮ after G♯).
 
 **Read from the staff** (Settings) turns it into sight-reading practice: the note name stays hidden (**?**) and the chips show **·** until you land each note, then it's revealed. In Tempo mode the names stay hidden for the whole run, since there's no landing to wait for. Messages after a wrong note still name the target. Turn the staff off with **Notes on the staff**.
 
