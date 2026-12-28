@@ -30,7 +30,8 @@ Then open http://localhost:8765 and allow microphone access. Chrome and Safari b
 - `node test/score.test.js` checks reading MusicXML, `.mxl` and MIDI into passages (ties, chords, voices, pickups, 6/8, triplets, spelling, fingerings), and that the app accepts every drill made. All its music is made up.
 - `node demo/test/piece-home.mjs` runs My piece end to end: the search link, opening a score file, the session's steps, a reload, deleting, and a piece arriving with a sync. `--shots <dir>` saves the screens.
 - `node demo/test/recordings.mjs` runs kept piece recordings end to end: two performances recorded, a reload, ▶ on a kept one, Then and now, and deleting. `--shots <dir>` saves the report.
-- `node test/staff.test.js` checks the treble staff: note placement, key signatures for every kind of key, accidentals (including courtesy accidentals) and ledger lines.
+- `node test/staff.test.js` checks the treble staff: note placement, key signatures for every kind of key, accidentals (including courtesy accidentals) and ledger lines; and rhythm drills as sheet music: which note values and ties a length is written with, rests, beams, bar lines, accidentals by the bar, and that every rhythm pack can be written out.
+- `node demo/test/hear-it.mjs` runs a rhythm drill before it's played, end to end with scripted audio: the notation, Hear it with the microphone off (it sounds, and the microphone stays off), and hands-free start waiting after it. `--shots <dir>` saves the screens; `--url` tests another build.
 - `cd mcp && npm ci && npm test` checks Claude's connector: every tool on a fixture built with the app's own modules (`add_drills` adds and replaces by title like the app's Import, and saves nothing if any drill is invalid), and the HTTP server with a stand-in Pocket ID (tokens for another resource, another issuer, expired, or from someone outside the allowed group are refused before anything is read). With `TEST_DATABASE_URL` set to a database that has `db/migrations` applied, it also checks that the server reads and writes only the caller's own row, cannot write in a read, and redoes an added drill when a device saved in between.
 - `node test/curriculum.test.js` checks the Path graph (every skill can be fingered, prerequisites come first, keys need the positions claimed), its drills in both directions, the run metrics, and how skills progress.
 
@@ -61,7 +62,7 @@ It runs the app with its own sync and Claude's connector on this machine, on mad
 - `scales.js`: scale spelling, position fingerings (including open strings), finger patterns and scale-run routing through the chosen positions
 - `landing.js`: where a finger touched down, slides into a note and corrections while it's held, and Place mode tries
 - `context.js`: intonation by context (up vs down, after shifts, after frame changes), for the coach's notes, the practice log and the Piece tab
-- `staff.js`: the drill's notes on a treble staff (key signature, accidentals, ledger lines), drawn as SVG with Bravura glyph outlines (SIL Open Font License)
+- `staff.js`: the drill's notes on a treble staff (key signature, accidentals, ledger lines), and a rhythm drill's as sheet music (values, stems, beams, rests, bar lines), drawn as SVG with Bravura glyph outlines (SIL Open Font License)
 - `mcp/`: Claude's connector (DECISIONS.md, 2026-12-12): `server.mjs` (HTTP, sign-in challenge, metadata), `auth.mjs` (token and group checks), `store.mjs` (reads and saves the caller's synced state), `mcp.mjs` (the tools), `tools.mjs` (what each tool returns or changes, using the app's modules), `imslp.mjs` (the music search; IMSLP's public API only)
 - `pitch.js`: McLeod pitch detector; the app narrows its frequency range to the current drill's notes so it doesn't jump octaves
 

@@ -20,6 +20,13 @@ request of its own. Format:
 - Revisit if: <what would change the answer>
 ```
 
+## 2026-12-28 · Rhythm drills are written out as sheet music, and Hear it never listens
+- Decided by: the owner, after a first practice on a real piece, on 2026-12-28: "That makes it really hard to know what is the rhythm that I'm playing and gets in the way of sight reading. Let's include proper sheet music notations", and "hear it activates listening mode which might be a bug". How: an agent session, on the owner's behalf.
+- Decision: `staff.js` writes a drill whose notes have `beats` with note values, stems, beams, flags, dots, ties, triplets, rests, bar lines and a time signature. The lanes stay above it: they show the count and the playhead. A drill without a rhythm keeps plain noteheads, because stems would claim a rhythm nobody wrote.
+- Decision: Hear it plays without opening the microphone. If the microphone is already on, hands-free start waits for Start afterwards: the first thing a player does after listening is try the notes, and that started a scored run.
+- Rejected: a notation library (VexFlow and the like), because the app has no dependencies and works offline, and this needs one voice on one staff; the glyphs come from the same font outlines the staff already used. A new field in the drill format for the beat's note value, slurs and bowings: no drill needs it yet, so 6/8 shows its 8ths as quarters.
+- Revisit if: the owner learns a piece in 6/8, or misses slurs and bowings while reading.
+
 ## 2026-12-22 · The README's clip shows a real Claude session, and its playing is scripted for now
 - Decided by: the owner, on 2026-12-22: "we need a demo that shows the power of the agent loop", within five seconds, because the first clip looked like "just a tuner". How: an agent session, on the owner's behalf.
 - Decision: `demo/loop/` films the app and Claude side by side, both on the real connector. Claude's words, tool calls and price come from a kept session (`agent-round.json`); the before and after come from the app's results. Nothing on screen is written by hand except the headings and labels.

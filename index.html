@@ -180,10 +180,16 @@ main { max-width: 1280px; margin: 0 auto; padding: 1rem; }
 .staffbody { flex: 1; min-width: 0; overflow-x: auto; scrollbar-width: thin; }
 .staff svg { display: block; }
 .staff .sl, .staff .ll { stroke: var(--ink); stroke-width: 1; opacity: .55; }
+.staff .bl { stroke: var(--ink); stroke-width: 1; opacity: .7; }
+.staff .bl.end { stroke-width: 3; }
+.staff .st { stroke: var(--ink); stroke-width: 1.2; }
+.staff .tb { stroke: var(--ink); stroke-width: .8; }
+.staff .tp { fill: var(--ink); font: italic 700 10px Georgia, "Times New Roman", serif; }
 .staff path { fill: var(--ink); }
 .staff .col { fill: transparent; }
 .staff .sn.cur .col { fill: var(--accent); opacity: .14; }
 .staff .sn.cur path { fill: var(--accent); }
+.staff .sn.cur .st { stroke: var(--accent); }
 .staff .sn.ok path { fill: var(--good); }
 .staff .sn.near path { fill: var(--near); }
 .staff .sn.bad path { fill: var(--bad); }
@@ -494,7 +500,7 @@ main { max-width: 1280px; margin: 0 auto; padding: 1rem; }
         <p class="muted small" id="pathTarget" hidden></p>
         <label class="toggle"><input type="checkbox" id="optHear"><span><b>Hear it first</b><small>Plays each note before you play it (Lock-in and Place). Trains your inner ear.</small></span></label>
         <label class="toggle"><input type="checkbox" id="optDrone"><span><b id="droneName">Tonic drone</b><small>Hear intervals against the tonic. Headphones help.</small></span></label>
-        <label class="toggle"><input type="checkbox" id="optStaff"><span><b>Notes on the staff</b><small>Shows the drill on a treble staff, with its key signature, and follows along as you play.</small></span></label>
+        <label class="toggle"><input type="checkbox" id="optStaff"><span><b>Notes on the staff</b><small>Shows the drill on a treble staff, with its key signature, and follows along as you play. Rhythm drills show their full notation.</small></span></label>
         <label class="toggle"><input type="checkbox" id="optReadStaff"><span><b>Read from the staff</b><small>Sight-reading practice: note names stay hidden until you land each note, so you read it off the staff.</small></span></label>
         <label class="toggle"><input type="checkbox" id="optHide"><span><b>Hide fingering</b><small>Memory test: find the note without the map.</small></span></label>
         <label class="toggle"><input type="checkbox" id="optEars"><span><b>Ears first</b><small>Needle stays hidden until you land. Wean yourself off the screen.</small></span></label>
@@ -939,6 +945,7 @@ const AC = window.AudioContext || window.webkitAudioContext;
 // mismatched sample rate, and then the mic feeds it pure silence.
 async function startAudio() {
   if (ctx) { await resumeAudio(); return true; }
+  stopHearing(); // Hear it may be playing on the context that closes here
   await closeEarAudio();
   let c;
   if (SIM) {
@@ -1058,33 +1065,33 @@ function droneMidis() {
 // Clicks are scheduled on the audio clock a little ahead of time. The click is a short burst of filtered
 // noise: it has no pitch, so the detector can't mistake it for a note.
 let metro = null, noiseBuf = null;
-// sub: clicks per beat (2 = on 8ths too, quieter)
-function startMetronome(bpm, beats, bar = 4, sub = 1) {
+// sub: clicks per beat (2 = on 8ths too, quieter); c: the audio context it sounds in (Hear it has its own when the mic is off)
+function startMetronome(bpm, beats, bar = 4, sub = 1, c = ctx) {
   stopMetronome();
-  const beatS = 60 / bpm, startCtx = ctx.currentTime + 0.3;
-  metro = { beatS, startCtx, next: 0, beats, bar, sub, timer: setInterval(metroTick, 25) };
+  const beatS = 60 / bpm, startCtx = c.currentTime + 0.3;
+  metro = { c, beatS, startCtx, next: 0, beats, bar, sub, timer: setInterval(metroTick, 25) };
   metroTick();
-  return performance.now() + (startCtx - ctx.currentTime) * 1000; // performance-clock time of the first click
+  return performance.now() + (startCtx - c.currentTime) * 1000; // performance-clock time of the first click
 }
 function metroTick() {
-  while (metro && metro.next < metro.beats * metro.sub && metro.startCtx + (metro.next * metro.beatS) / metro.sub < ctx.currentTime + 0.15) {
+  while (metro && metro.next < metro.beats * metro.sub && metro.startCtx + (metro.next * metro.beatS) / metro.sub < metro.c.currentTime + 0.15) {
     const k = metro.next;
-    click(metro.startCtx + (k * metro.beatS) / metro.sub, k % (metro.bar * metro.sub) === 0 ? 2 : k % metro.sub === 0 ? 1 : 0);
+    click(metro.startCtx + (k * metro.beatS) / metro.sub, k % (metro.bar * metro.sub) === 0 ? 2 : k % metro.sub === 0 ? 1 : 0, metro.c);
     metro.next++;
   }
 }
 function stopMetronome() { if (metro) { clearInterval(metro.timer); metro = null; } }
 // level: 2 = downbeat, 1 = beat, 0 = the 8th between beats
-function click(at, level) {
-  if (!noiseBuf) {
-    noiseBuf = ctx.createBuffer(1, Math.round(ctx.sampleRate * 0.02), ctx.sampleRate);
+function click(at, level, c) {
+  if (!noiseBuf || noiseBuf.sampleRate !== c.sampleRate) {
+    noiseBuf = c.createBuffer(1, Math.round(c.sampleRate * 0.02), c.sampleRate);
     const d = noiseBuf.getChannelData(0);
     for (let i = 0; i < d.length; i++) d[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / d.length, 3);
   }
-  const src = ctx.createBufferSource(), bp = ctx.createBiquadFilter(), g = ctx.createGain();
+  const src = c.createBufferSource(), bp = c.createBiquadFilter(), g = c.createGain();
   src.buffer = noiseBuf; bp.type = "bandpass"; bp.frequency.value = [1800, 2400, 3200][level]; bp.Q.value = 1.2; g.gain.value = [0.3, 0.55, 0.9][level];
-  src.connect(bp).connect(g).connect(ctx.destination);
-  if (SIM) g.connect(hp); // the simulator hears the click too, as a real mic would
+  src.connect(bp).connect(g).connect(c.destination);
+  if (SIM && c === ctx) g.connect(hp); // the simulator hears the click too, as a real mic would
   src.start(at);
 }
 const outLatencyMs = () => ((ctx.outputLatency || 0) + (ctx.baseLatency || 0)) * 1000;
@@ -1273,7 +1280,7 @@ function startRun(seq) {
   const s = DB.settings, mode = modeOf(ex);
   if (mode === "tempo" && !ctx) { startAudio().then((ok) => ok && startRun(seq)); return; }
   if (piece) stopPiece();
-  stopHearing();
+  stopHearing(); heard = null;
   calib = null; // starting a drill cancels a tuning that's still waiting for the A
   const P = ex.path ? pathLevel(ex) : null; // path skills are judged against their level's windows, not the medal tiers
   run = { ex, seq: seq || (ex.hunt ? buildHunt() : ex.notes), idx: 0, mode, tier: P ? (P.level === "learning" ? 1 : 2) : s.tier, tol: P ? P.L.window : TIERS[s.tier].tol,
@@ -1584,28 +1591,32 @@ function finishRun() {
 }
 
 // ---------- Hear it ----------
-// Plays a rhythm drill with the click, each note sounding for its full written length
-let hearing = null;
+// Plays a rhythm drill with the click, each note sounding for its full written length. It only plays: it never turns
+// the microphone on, and hands-free start then waits for Start, so trying the notes out doesn't begin a scored run.
+let hearing = null, heard = null; // heard: the drill that was last listened to and not started since
 async function hearRhythm() {
   const ex = exById(DB.selected);
   if (!ex.rhythm || run) return;
   if (hearing) return stopHearing();
-  if (!(await startAudio())) return;
+  const c = earAudio(); // the mic's context if it's already on, else one that only plays
+  if (c.state !== "running") { try { await c.resume(); } catch (e) {} }
+  if (hearing || run || c.state === "closed") return; // something else started while it woke up
   const s = DB.settings, beatS = 60 / s.bpm, bar = ex.rhythm.bar;
-  startMetronome(s.bpm, bar + Math.ceil(ex.rhythm.total), bar, s.clicks);
+  startMetronome(s.bpm, bar + Math.ceil(ex.rhythm.total), bar, s.clicks, c);
   const start = metro.startCtx + bar * beatS;
-  const oscs = ex.notes.map((it) => sustain(midiFreq(it.midi), start + it.at * beatS, it.beats * beatS));
-  const endMs = (start + ex.rhythm.total * beatS - ctx.currentTime) * 1000 + 300;
+  const oscs = ex.notes.map((it) => sustain(c, midiFreq(it.midi), start + it.at * beatS, it.beats * beatS));
+  const endMs = (start + ex.rhythm.total * beatS - c.currentTime) * 1000 + 300;
+  heard = ex.id;
   hearing = { oscs, timer: setTimeout(stopHearing, endMs) };
   suppressUntil = performance.now() + endMs; // don't let the app hear itself
   $("#hearBtn").textContent = "■ Stop";
   setMsg(`🔊 One bar of clicks, then the rhythm at ${s.bpm} BPM. Listen to how long the long notes last.`);
 }
-function sustain(freq, at, dur) {
-  const o = ctx.createOscillator(), g = ctx.createGain(), end = at + Math.max(0.08, dur - 0.06); // a gap, so repeated notes are heard as two
+function sustain(c, freq, at, dur) {
+  const o = c.createOscillator(), g = c.createGain(), end = at + Math.max(0.08, dur - 0.06); // a gap, so repeated notes are heard as two
   o.type = "triangle"; o.frequency.value = freq;
   g.gain.setValueAtTime(0, at); g.gain.linearRampToValueAtTime(0.16, at + 0.02); g.gain.linearRampToValueAtTime(0.12, end - 0.03); g.gain.linearRampToValueAtTime(0, end);
-  o.connect(g).connect(ctx.destination); o.start(at); o.stop(end + 0.05);
+  o.connect(g).connect(c.destination); o.start(at); o.stop(end + 0.05);
   return o;
 }
 function stopHearing() {
@@ -1613,7 +1624,7 @@ function stopHearing() {
   clearTimeout(hearing.timer);
   hearing.oscs.forEach((o) => { try { o.stop(); } catch (e) {} });
   hearing = null; suppressUntil = 0;
-  if (!run) stopMetronome();
+  if (!run) { stopMetronome(); setMsg("Try it out as often as you like: nothing is scored until you press <b>Start</b> (or Space)."); }
   $("#hearBtn").textContent = "🔊 Hear it";
 }
 
@@ -1643,7 +1654,7 @@ function hfCands() {
   if (!DB.settings.handsFree || run || fix || calib || tcal || piece || hearing || !$("#tab-practice").classList.contains("active")) return null;
   if (!$("#results").hidden) return hfResults;
   const ex = exById(DB.selected);
-  if (!ex) return null;
+  if (!ex || heard === ex.id) return null; // just listened to it: they may be trying it out
   if (!hfIdle || hfIdle.ex !== ex) hfIdle = { ex, list: [hfCand(ex, "start", startRun)] };
   return hfIdle.list;
 }
@@ -2328,7 +2339,8 @@ function buildStaff(seq) {
   const el = $("#staff");
   el.hidden = !DB.settings.staff || !seq.length;
   if (el.hidden) { STAFF = null; return; }
-  STAFF = Staff.render(seq, { sigAcc: staffSig(run ? run.ex : exById(DB.selected)) });
+  const ex = run ? run.ex : exById(DB.selected);
+  STAFF = Staff.render(seq, { sigAcc: staffSig(ex), rhythm: ex.rhythm || null });
   $("#staffHead").innerHTML = STAFF.head;
   $("#staffBody").innerHTML = STAFF.body;
   $("#staffBody").scrollLeft = 0;
