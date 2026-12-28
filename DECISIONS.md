@@ -20,6 +20,16 @@ request of its own. Format:
 - Revisit if: <what would change the answer>
 ```
 
+## 2026-12-28 · A rhythm run is timed against the player's own beat when it was even; the clicks follow staying with them
+- Decided by: the owner, on 2026-12-28: "It is very hard to use the ticks to play the rhythm" and "I would love a way to help me improve my rhythm using a metronome", then "Build all 3 of the ideas", the third being a click on every 16th that thins out as they stay with it, and results that say "even, but 4% fast" instead of marking every later note wrong. How: an agent session, on the owner's behalf.
+- Decision: two questions, answered apart. Was the rhythm right (scored, and it can pass)? Was it with the click (said in the results, and it sets how many clicks the next run gets)? Until now the second decided the first.
+- Decision: the player's beat is one straight line through the note starts, up to 10% off the click, that may jump where they came in early or late. A run with 85% of its notes on the click is judged by the click, exactly as before; below that, the player's beat has to explain at least 2 notes more than the click does.
+- Decision: clicks go 16ths, 8ths, beats after 3 runs in a row with the click, even when the pitch wasn't clean. It used to take 3 clean passes, so a player with pitch still to fix never got past the first step.
+- Decision: 16ths only down where they're 250 ms apart or more (♩=60). A subdivided click helps less as it gets denser and turns into a cost at 200–250 ms (Repp 2003, J. Motor Behavior 35, 355–370).
+- Evidence: the owner's runs from 22 and 28 December. Most had far more notes on a steady beat of their own than on the click, and that beat was a few percent off.
+- Rejected: widening the on-time window: a steady 4% is more than half a second after two slow bars. A click that follows the player: then there's nothing to stay with. Leaving medals to the click alone: the medal says the passage is learnt, and an even run a little off the tempo shows that; the goal tempo still asks for the click.
+- Revisit if: runs pass as even that a listener would call unsteady, or the clicks never thin out.
+
 ## 2026-12-28 · Fix my hand frame judges the gaps between fingers, in mixed orders
 - Decided by: the owner, on 2026-12-28: "I might actually be putting the right finger down, but the previous finger or the next finger might not be correct", so "notes on the scale so that I can get all of them correctly with all 4 fingers when one finger goes wrong. And it doesn't have to be a proper ascending or descending scale. It could be different notes mixed together". How: an agent session, on the owner's behalf.
 - Decision: a third kind of fix beside the note and the progression. A try is the four fingers on one string in one position, once each in a mixed order. It is clean when the three gaps between neighbouring fingers and the hand's average are within the drill's tolerance. The note's own fix stays the first step; the hand frame is offered next to it, after it, and from a run's coach's notes.

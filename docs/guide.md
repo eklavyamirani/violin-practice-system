@@ -102,7 +102,7 @@ Fix repetitions are kept apart from your progress: they never change the note hi
 
 A drill whose notes have lengths (`beats`) is a rhythm drill. It's for practising the rhythm of a passage from a piece: dotted rhythms, long notes, repeated notes and rests.
 
-- It is always played with the metronome. After one bar of count-in, a playhead moves over the written rhythm, with the count ("1 & 2 &") underneath.
+- It is always played with the metronome. After one bar of count-in, a playhead moves over the written rhythm, with the count underneath ("1 & 2 &", or "1 e & a" with clicks on 16ths).
 - **🔊 Hear it** plays the passage with the click first, each note lasting its full written length. It only plays: the microphone stays off if it was off. Afterwards you can try the notes out as often as you like; hands-free start waits until you press **Start** (or pick another drill), so nothing is scored by accident.
 - The same pitch may repeat. The app hears a repeated note as a dip in loudness, so each one needs its own bow or a small stop in the bow (as in a hooked bowing).
 - After the run, the whole recording is lined up with the written rhythm. Each note is scored on pitch, on when it starts (±60–120 ms, depending on tempo and medal level) and, for notes of 1½ beats or more, on how long it sounds (80 / 85 / 90% of its length at 🥉 / 🥈 / 🥇).
@@ -112,7 +112,15 @@ A drill whose notes have lengths (`beats`) is a rhythm drill. It's for practisin
   - The recording of a run is kept in memory until the next run, on this device only. It isn't saved, synced or exported.
 - **More** (under the staff) shows the rhythm in bars, written against played, how long each kind of note lasted (8th, quarter, half…), and the intonation chart.
 - The coach names the problem: long notes cut short (moving on early, or the sound fading while the next note still waits), long notes shrinking next to short ones, dotted rhythms played too even (the long:short ratio, 3 : 1 exact, about 2 : 1 for a triplet feel), and repeated notes that rush.
-- **Clicks fade out**: with the ladder on, a rhythm drill starts with clicks on 8ths. After 3 passes in a row the clicks drop to beats only, so you count the 8ths yourself; after 3 more, the tempo goes up 6%. 2 misses in a row go back a step.
+- **Even, but not with the click**: when the notes fit a steady beat of your own better than the click's (up to about 10% faster or slower), the results say so ("Even, but 4% fast") and time each note against that beat, so one drift doesn't mark every note after it. Such a run can pass.
+  - The same goes for one spot where you came in early or late and then carried on evenly: that note is marked and named with its place in the bar ("bar 2, “3 &”"), the ones after it aren't.
+  - It only happens when fewer than 85% of the notes were on the click, and it takes at least 6 notes, 2 more of them on your beat than on the click, and 60% of the run. Otherwise everything is timed against the click.
+  - How many notes were on the click stays on the results, and *More* still draws the run against the click.
+- **Clicks fade out**: at ♩=60 or slower, a rhythm drill starts with a click on every 16th; faster ones, and drills with triplets, start with 8ths. With the ladder on:
+  - 3 runs in a row with the click (85% of the notes started on it, whatever their pitch) take every other click away: 16ths, 8ths, then beats only. 2 runs in a row off it bring them back.
+  - 3 passes in a row speed it up 6%. 2 misses in a row slow it down 8%, to 30 BPM at the slowest. An even run that was slower than the click by 3% or more doesn't count toward going faster.
+  - A run moves one of these at most. The goal tempo of a scale's rhythms still needs 🥇 with the click, on beats only.
+  - Extra clicks help at a slow tempo and get in the way once they come closer together than 200–250 ms (Repp 2003), which is why 16ths stop at ♩=60.
 
 **Drill packs** (My drills tab) add ready-made drills. *The Two Grenadiers · bars 10–21* works up from the dotted quarter + 8th and half notes on the open A string to bars 10–12, 12–14, 14–16, 16–18, 18–20 and the whole passage. *Theme from “Witches' Dance” · bars 21–41* (D major, 2/4) covers triplet 8ths, slurred dotted 8th + 16th pairs, the minor section's low fingers and the switch from dotted pairs to triplets in bar 37, with six scale drills (S1–S6) for the accidentals.
 
