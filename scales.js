@@ -277,7 +277,7 @@
       // The same run in rhythms: played to the click, scored on pitch, onset and (for the last note) length
       for (const kind of Object.keys(RHYTHMS)) {
         const r = rhythmNotes(notes, kind);
-        rhythms.push({ id: `rh-${kind}`, role: "key", group: "Rhythms", name: RHYTHMS[kind].name, notes: r.notes, rhythm: { total: r.total, bar: 4 },
+        rhythms.push({ id: `rh-${kind}`, role: "key", group: "Rhythms", name: RHYTHMS[kind].name, notes: r.notes, rhythm: { total: r.total, bar: 4, unit: 4 },
           frame: `${first.label}${first.oct}→${last.label}${last.oct} and back · ${kind === "triplets" ? "3 notes per beat" : kind === "dotted" ? "¾ + ¼" : "¼ + ¾"}`, tip: RHYTHMS[kind].tip });
       }
     }

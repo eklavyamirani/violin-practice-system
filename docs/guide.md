@@ -23,7 +23,7 @@ On **My drills → Add a piece**:
 - **Open a score file:** MusicXML (`.musicxml`, `.xml`, `.mxl`) or MIDI (`.mid`). MuseScore, Sibelius, Finale and Dorico all export MusicXML. Choose the part, the bars, how long a passage is and which positions to use. The file stays on your device.
 - **From a PDF:** a PDF is a picture of the page, so the app can't read it. Attach it to a chat with Claude and ask for the piece. With the connector Claude adds it itself; without it, use **Copy piece format for Claude** and paste the answer back. A PDF or scan of the part you own works the same way.
 
-What the score reader does: one voice, the top note of a chord, ties joined. Fingerings in the file are used; the rest are the app's suggestion, staying in a position and shifting at rests and open strings where it can, so check them against your part. Bowings, repeats and grace notes aren't read. In 6/8 a beat is an 8th. MIDI has no spelling or written rhythm, so those are worked out from the key and the nearest 16th or triplet. A passage it can't write as a drill (a note off the violin, an unusual tuplet) is left out and named. Drills start at 60% of the score's tempo.
+What the score reader does: one voice, the top note of a chord, ties joined. Fingerings in the file are used; the rest are the app's suggestion, staying in a position and shifting at rests and open strings where it can, so check them against your part. Slurs in a MusicXML file are read; up- and down-bows, repeats and grace notes aren't. In 3/8 and 6/8 a beat is an 8th. MIDI has no spelling or written rhythm, so those are worked out from the key and the nearest 16th or triplet. A passage it can't write as a drill (a note off the violin, an unusual tuplet) is left out and named. Drills start at 60% of the score's tempo.
 
 ## Path
 
@@ -102,7 +102,7 @@ Fix repetitions are kept apart from your progress: they never change the note hi
 
 A drill whose notes have lengths (`beats`) is a rhythm drill. It's for practising the rhythm of a passage from a piece: dotted rhythms, long notes, repeated notes and rests.
 
-- It is always played with the metronome. After one bar of count-in, a playhead moves over the written rhythm, with the count underneath ("1 & 2 &", or "1 e & a" with clicks on 16ths).
+- It is always played with the metronome. After one bar of count-in, a playhead moves over the written rhythm, with the count underneath ("1 & 2 &", or "1 e & a" with clicks on 16ths). In 3/8 and 6/8 a beat is an 8th: the count goes to 3 or 6, and the tempo is in 8ths (♪=60).
 - **🔊 Hear it** plays the passage with the click first, each note lasting its full written length. It only plays: the microphone stays off if it was off. Afterwards you can try the notes out as often as you like; hands-free start waits until you press **Start** (or pick another drill), so nothing is scored by accident.
 - The same pitch may repeat. The app hears a repeated note as a dip in loudness, so each one needs its own bow or a small stop in the bow (as in a hooked bowing).
 - After the run, the whole recording is lined up with the written rhythm. Each note is scored on pitch, on when it starts (±60–120 ms, depending on tempo and medal level) and, for notes of 1½ beats or more, on how long it sounds (80 / 85 / 90% of its length at 🥉 / 🥈 / 🥇).
@@ -120,7 +120,7 @@ A drill whose notes have lengths (`beats`) is a rhythm drill. It's for practisin
   - 3 runs in a row with the click (85% of the notes started on it, whatever their pitch) take every other click away: 16ths, 8ths, then beats only. 2 runs in a row off it bring them back.
   - 3 passes in a row speed it up 6%. 2 misses in a row slow it down 8%, to 30 BPM at the slowest. An even run that was slower than the click by 3% or more doesn't count toward going faster.
   - A run moves one of these at most. The goal tempo of a scale's rhythms still needs 🥇 with the click, on beats only.
-  - Extra clicks help at a slow tempo and get in the way once they come closer together than 200–250 ms (Repp 2003), which is why 16ths stop at ♩=60.
+  - Extra clicks help at a slow tempo and get in the way once they come closer together than 200–250 ms (Repp 2003), which is why 16ths stop at ♩=60. In 3/8 and 6/8 that's ♪=120, and the clicks go from 16ths to 8ths and stay there.
 
 **Drill packs** (My drills tab) add ready-made drills. *The Two Grenadiers · bars 10–21* works up from the dotted quarter + 8th and half notes on the open A string to bars 10–12, 12–14, 14–16, 16–18, 18–20 and the whole passage. *Theme from “Witches' Dance” · bars 21–41* (D major, 2/4) covers triplet 8ths, slurred dotted 8th + 16th pairs, the minor section's low fingers and the switch from dotted pairs to triplets in bar 37, with six scale drills (S1–S6) for the accidentals.
 
@@ -138,7 +138,7 @@ To add one, save it as `packs/<id>.json` and add the file name to `packs/index.j
 
 Every drill also shows on a treble staff above the target, with the key signature of the drill's key (a minor key gets its natural-minor signature, so a melodic or harmonic minor's raised notes show as accidentals). The staff follows along: the current note is orange and each note you've played turns green, amber or red like its chip. Long drills scroll to keep the current note in view. Imported drills without a `key` get no signature and show every sharp or flat.
 
-**A rhythm drill is written out as sheet music**: note values, stems, beams by the beat, flags, dots, ties, triplets, rests, bar lines and a time signature. An accidental lasts to the end of its bar, as in print, and the next bar gets a courtesy accidental. A few things differ from a printed page: a beat is always a quarter note (6/8 read from a score file shows its 8ths as quarters), 8ths are beamed by the beat rather than in fours, and there are no slurs, bowings or dynamics, because the drill format doesn't hold them.
+**A rhythm drill is written out as sheet music**: note values, stems, beams by the beat, flags, dots, ties, slurs, triplets, rests, bar lines and a time signature. An accidental lasts to the end of its bar, as in print, and the next bar gets a courtesy accidental. In 3/8 and 6/8 three 8ths share a beam. A few things differ from a printed page: in 4/4, 8ths are beamed by the beat rather than in fours, and there are no staccato dots, up- and down-bows or dynamics, because the drill format doesn't hold them. **Hear it** plays the notes under a slur without a gap. Whether you slurred them isn't scored: the app hears when each note starts, not the bow.
 
 Other drills have no written rhythm, so they show noteheads without stems and no barlines. There, a note that differs from the key signature always shows its accidental, and a note that goes back to the signature after an altered one on the same line or space gets a courtesy accidental (coming down A melodic minor: G♮ after G♯).
 

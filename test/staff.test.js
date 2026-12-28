@@ -95,6 +95,42 @@ eq("no rhythm: no stems, bar lines or time signature", count(St.render([N("A4")]
 // In print an accidental lasts to the end of its bar; the next bar gets a courtesy accidental
 const [acc] = tune("G♯4:1 A4:1 G♯4:1 G4:1 G4:1 G♯4:1 G♯4:2 G4:4");
 eq("accidentals by the bar", St.accidentals(acc, sig("D", "major"), (it) => Math.floor(it.at / 4)), [1, null, null, 0, null, 1, null, 0]);
+// ---------- 3/8 and 6/8: a beat is an 8th, and three of them make a group ----------
+const written8 = (txt, bar = 6) => { const [items, total] = tune(txt), els = St.notate(items, { bar, total, unit: 8 }); return els && els.map((e) => (e.i === null ? "r" : "") + NAMES[e.len] + (e.tie ? "~" : "")).join(" "); };
+eq("6/8: values", written8("A4:1.5 B4:.5 A4:1 B4:2 A4:1 B4:3 A4:3 B4:6"), "8. 16 8 4 8 4. 4. 2.");
+eq("3/8: a whole bar is a dotted quarter", written8("A4:3 B4:1 C5:2 B4:2 r:1 r:3", 3), "4. 8 4 4 r8 r4.");
+eq("a note over the middle of 6/8 is tied there", written8("A4:2 B4:2 A4:2"), "4 8~ 8 4");
+eq("four 8ths are a dotted quarter and an 8th", written8("A4:4 B4:2"), "4.~ 8 4");
+eq("6/8: rests keep the two halves apart", [written8("A4:1 r:5"), written8("r:4 A4:2")], ["8 r8 r8 r4 r8", "r4 r8 r8 4"]);
+eq("a 32nd, or a triplet of three 8ths' time, isn't written", [written8("A4:.25 B4:5.75"), written8("A4:2/3 B4:2/3 C5:2/3 A4:4")], [null, null]);
+const beamed8 = (txt, bar) => { const [items, total] = tune(txt), r = { bar, total, unit: 8 }; return St.beams(St.notate(items, r), St.metre(r)).map((g) => g.map((e) => NAMES[e.len]).join("")); };
+eq("beams join three 8ths", [beamed8("A4:1 B4:1 A4:1 B4:1.5 A4:.5 B4:1", 6), beamed8("A4:.5 B4:.5 A4:.5 B4:.5 A4:.5 B4:.5 A4:1 B4:1 A4:1", 3)], [["888", "8.168"], ["161616161616", "888"]]);
+const sheet8 = (() => { const [items, total] = tune("A4:3 B4:3"); return St.render(items, { rhythm: { bar: 6, total, unit: 8 } }); })();
+eq("6 over 8 in the head", count(sheet8.head, /<path/g) === 3 && sheet8.head !== sheet("A4:3 B4:3", 6).head, true);
+
+// ---------- Slurs ----------
+// "D5:1( C5:1 D5:1)": the notes from ( to ) are in one bow
+const bowed = (txt, rhythm = {}) => {
+  const [items, total] = tune(txt.replace(/[()]/g, "")), ws = txt.split(" ").filter((w) => w[0] !== "r");
+  let on = false;
+  ws.forEach((w, i) => { if (w.includes("(")) on = true; if (w.includes(")")) on = false; if (on) items[i].slur = true; });
+  return [items, { bar: 4, total, ...rhythm }];
+};
+const slurs = (svg) => [...svg.matchAll(/class="ti slur" d="M([-\d.]+) ([-\d.]+)C([-\d.]+) ([-\d.]+) ([-\d.]+) ([-\d.]+) ([-\d.]+) ([-\d.]+)/g)].map((m) => m.slice(1).map(Number));
+const two4 = bowed("D5:1( E5:1) F5:1( E5:1 D5:1) C5:3");
+eq("from the first note of a bow to its last", St.slurs(two4[0]), [[0, 1], [2, 4]]);
+const above = slurs(St.render(two4[0], { rhythm: two4[1] }).body), below = slurs(St.render(...((b) => [b[0], { rhythm: b[1] }])(bowed("E4:1( F4:1 G4:1 E4:1)"))).body);
+eq("one arc each: above notes with stems down, below notes with stems up", [above.length, above.every((a) => a[3] < a[1]), below.length, below[0][3] > below[0][1]], [2, true, 1, true]);
+eq("stems both ways: above", ((a) => a[0][3] < a[0][1])(slurs(St.render(...((b) => [b[0], { rhythm: b[1] }])(bowed("B4:1( F4:1) A4:2"))).body)), true);
+// The arc clears every notehead under it, also when a middle note is the highest
+{
+  const [items, rhythm] = bowed("C5:1( G5:1 C5:1) C5:1"), svg = St.render(items, { rhythm }).body, [x0, y0, , c, , , x1] = slurs(svg)[0];
+  const heads = [...svg.matchAll(/translate\(([\d.]+) ([\d.]+)\) scale\([\d.]+\)" d="M140 180C268/g)].map((m) => [+m[1] + 5.9, +m[2]]), t = (heads[1][0] - x0) / (x1 - x0), y = y0 + (c - y0) * 3 * t * (1 - t);
+  eq("over the highest note", [heads.length, y < heads[1][1] - 6], [4, true]);
+}
+eq("a slur over a tie or without a rhythm", [slurs(St.render(...((b) => [b[0], { rhythm: b[1] }])(bowed("A4:3( B4:2 A4:1) A4:2"))).body).length, slurs(St.render(bowed("A4:1( B4:1) C5:1")[0]).body).length], [1, 1]);
+eq("no slurs, no arcs", slurs(two.body).length, 0);
+
 // Every rhythm pack that comes with the app can be written out
 const fs = require("fs"), path = require("path"), dir = path.join(__dirname, "../packs"), D = require("../drills.js");
 const unwritten = [];

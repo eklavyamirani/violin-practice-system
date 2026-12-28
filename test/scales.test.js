@@ -83,6 +83,7 @@ eq("D rhythms", d135.filter((d) => d.group === "Rhythms").map((d) => d.id), ["rh
 eq("D rhythm notes", rh("rh-dotted").notes.map((n) => n.midi), byId(d135, "shift").notes.map((n) => n.midi));
 eq("D dotted", rh("rh-dotted").notes.slice(0, 4).map((n) => [n.beats, n.at]), [[0.75, 0], [0.25, 0.75], [0.75, 1], [0.25, 1.75]]);
 eq("D snap", rh("rh-snap").notes.slice(0, 2).map((n) => n.beats), [0.25, 0.75]);
+eq("a beat is a quarter in all of them", ["rh-dotted", "rh-snap", "rh-triplets"].map((id) => rh(id).rhythm.unit), [4, 4, 4]);
 eq("D rhythm totals", ["rh-dotted", "rh-snap", "rh-triplets"].map((id) => rh(id).rhythm.total), [16, 16, 12]);
 eq("D roles", [...new Set(d135.filter((d) => d.role === "key").map((d) => d.id))], ["shift", "rh-dotted", "rh-snap", "rh-triplets", "down-run"]);
 // A shift never leaves from an open string (the hand has nothing to slide on)

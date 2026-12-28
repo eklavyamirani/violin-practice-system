@@ -1,6 +1,6 @@
 // The drill's notes on a treble staff, so a scale run is also sight-reading practice.
 // A rhythm drill is written out as sheet music: note values, stems, beams by the beat, flags, dots, ties, triplets, rests,
-// bar lines and a time signature. Any other drill has no written rhythm, so it shows pitch only: noteheads without stems.
+// slurs, bar lines and a time signature. Any other drill has no written rhythm, so it shows pitch only: noteheads without stems.
 // Accidentals: the key signature comes from the drill's key (minor keys use the natural-minor signature). Without bar
 // lines, a note that differs from it always shows its accidental; with them, an accidental lasts to the end of its bar,
 // as in print. A note that goes back to the signature after an altered one on the same line or space gets a courtesy
@@ -43,6 +43,7 @@
     "t4": { w: 648, d: "M521 107L521 -202C521 -213 520 -226 504 -226C491 -226 484 -223 475 -213L338 -48C333 -40 325 -32 325 -14L325 107L131 107C246 9 477 -318 481 -336L482 -340C482 -353 472 -361 461 -361C448 -361 389 -359 363 -359C337 -359 272 -361 261 -361C248 -361 228 -357 228 -334C228 -156 86 45 43 105L35 117C35 117 35 118 35 118L33 120C30 127 29 132 29 137C29 151 40 161 58 161L325 161L325 252C325 291 294 302 268 302C245 302 235 315 235 330C235 344 240 360 262 360L569 360C583 360 598 350 598 330C598 310 580 301 566 301C552 301 521 292 521 246L521 161L626 161C641 161 648 151 648 134C648 117 642 107 626 107Z" },
     "t5": { w: 552, d: "M109 -85C109 -85 115 -166 117 -179C118 -190 125 -197 138 -197L144 -197C158 -194 226 -184 285 -184C485 -184 492 -300 492 -323C492 -341 488 -353 472 -353C454 -353 341 -340 295 -340C249 -340 125 -351 101 -354C75 -354 68 -341 66 -330L50 -10L50 -7C50 12 65 14 79 14C94 14 95 1 111 -14C125 -29 160 -62 209 -62C258 -62 357 -35 357 125C357 284 272 304 235 304C223 304 212 304 202 300C194 295 186 289 184 279C184 269 194 264 202 259C235 239 256 203 256 163C256 99 206 50 144 50C66 50 35 107 30 157C29 166 29 174 29 183C29 302 107 361 284 361C456 361 552 255 552 125C552 -6 445 -112 314 -112C230 -112 168 -98 122 -71C120 -69 117 -69 115 -69C109 -69 109 -75 109 -79Z" },
     "t6": { w: 596, d: "M439 -120C500 -120 554 -167 554 -229C554 -235 554 -239 553 -245C539 -337 426 -361 348 -361C239 -360 137 -307 85 -209C53 -148 29 -72 29 -4L29 1C30 68 42 143 73 200C132 307 203 359 324 359C389 359 461 348 513 307C563 266 596 202 596 137C596 24 490 -72 379 -72C333 -72 285 -55 248 -22C245 -19 242 -19 239 -19C230 -19 226 -30 226 -53C230 -320 315 -327 346 -327C374 -327 393 -320 393 -305C393 -285 366 -268 357 -251C350 -238 347 -223 347 -209C347 -187 354 -166 369 -150C379 -131 420 -120 439 -120ZM320 -3C366 -3 405 69 405 158C405 248 366 320 320 320C274 320 236 248 236 158C236 69 274 -3 320 -3Z" },
+    "t8": { w: 599, d: "M481 -52C533 -85 567 -132 567 -204C567 -351 356 -373 317 -373C150 -373 36 -297 36 -176C36 -76 92 -23 161 16C86 52 29 99 29 190C29 315 158 373 301 373C445 373 599 311 599 117C599 30 549 -17 481 -52ZM406 -85C291 -125 168 -150 168 -240C168 -301 251 -331 314 -331C360 -331 482 -308 482 -207C482 -150 454 -112 406 -85ZM295 325C199 325 111 276 111 183C111 125 161 72 225 48C330 94 436 124 436 219C436 276 392 325 295 325Z" },
   };
 
   // "F♯" / oct 5 → { letter: 3, acc: 1, step: 38 }
@@ -74,31 +75,35 @@
   }
 
   // ---------- Written rhythm ----------
-  // Lengths and places are counted in twelfths of a beat, so 16ths (3) and triplet 8ths (4) are both whole numbers.
-  // A beat is a quarter note. v: the note's value (4 = quarter); t: it belongs to a triplet.
-  const BEAT = 12;
+  // Lengths and places are counted in twelfths of a quarter note, so 16ths (3) and triplet 8ths (4) are both whole numbers.
+  // v: the note's value (4 = quarter); t: it belongs to a triplet.
+  const QUARTER = 12;
   const VALUE = { 3: { v: 16 }, 4: { v: 8, t: true }, 6: { v: 8 }, 8: { v: 4, t: true }, 9: { v: 8, dot: true }, 12: { v: 4 }, 18: { v: 4, dot: true }, 24: { v: 2 }, 36: { v: 2, dot: true }, 48: { v: 1 } };
-  const twelfths = (beats) => Math.round(beats * BEAT);
+  // A rhythm's metre: U = one beat (a quarter, or an 8th when unit is 8), B = one bar, g = what a beam joins and every bar
+  // shows: a quarter, or three 8ths in 3/8 and 6/8
+  const metre = ({ bar, unit = 4 }) => { const U = (QUARTER * 4) / unit; return { U, B: bar * U, g: unit === 8 && bar % 3 === 0 ? 18 : QUARTER }; };
+  const twelfths = (beats, U) => Math.round(beats * U);
 
-  // A note of length L starting at p → the lengths of the tied notes it's written as (usually one), or null when it
-  // can't be written with these values. A note that starts off the beat and runs over it is split there, so every beat
-  // can be seen; plain syncopation (8th, quarter, 8th) is left whole.
-  function noteLengths(p, L) {
-    const off = p % BEAT, toBeat = BEAT - off;
-    const join = (a, b) => { const x = noteLengths(p, a), y = x && noteLengths(p + a, b); return y ? [...x, ...y] : null; };
-    if (off && L > toBeat && !(off === 6 && (L === 12 || L === 18))) return join(toBeat, L - toBeat);
-    if (VALUE[L]) return [L];
-    const whole = [48, 36, 24, 12].find((v) => v < L);
-    return !off && whole ? join(whole, L - whole) : null;
+  // A note of length L starting at p in its bar → the lengths of the tied notes it's written as (usually one), or null
+  // when it can't be written with these values. A note that starts off the group (g) and runs over it is split there, so
+  // every group can be seen; plain syncopation (8th, quarter, 8th) is left whole.
+  function noteLengths(p, L, g) {
+    const three = g === 18, off = p % g, toNext = g - off;
+    const join = (a, b) => { const x = noteLengths(p, a, g), y = x && noteLengths(p + a, b, g); return y ? [...x, ...y] : null; };
+    if (off && L > toNext && !(!three && off === 6 && (L === 12 || L === 18))) return join(toNext, L - toNext);
+    if (VALUE[L] && !(three && (L === 24 || VALUE[L].t))) return [L]; // four 8ths are a dotted quarter and an 8th there
+    const whole = (three ? [36, 18, 12, 6] : [48, 36, 24, 12]).find((v) => v < L);
+    return (three || !off) && whole ? join(whole, L - whole) : null;
   }
 
   // The rests that fill L from p (both within one bar of length B), or null
-  function restLengths(p, L, B) {
+  function restLengths(p, L, B, g) {
     if (p === 0 && L === B) return [B]; // a whole bar's rest is a whole rest, whatever the bar
     const out = [];
     while (L > 0) {
-      const off = p % BEAT, room = Math.min(L, BEAT - off);
-      const v = !off && L >= BEAT ? [48, 24, 12].find((x) => x <= L && p % x === 0)
+      const off = p % g, room = Math.min(L, g - off);
+      const v = g === 18 ? (!off && room >= 12 ? 12 : [6, 3].find((x) => x <= room && off % x === 0))
+        : !off && L >= g ? [48, 24, 12].find((x) => x <= L && p % x === 0)
         : off % 3 || room % 3 ? [8, 4].find((x) => x === room) : [6, 3].find((x) => x <= room && off % x === 0);
       if (!v) return null;
       out.push(v); p += v; L -= v;
@@ -108,38 +113,60 @@
 
   /**
    * A rhythm drill's notes as written notes and rests in order, or null when a length can't be written.
-   * rhythm: { bar (beats per bar), total (beats) } → [{ i (the item; null for a rest), at, len, tie (tied to the next) }]
+   * rhythm: { bar (beats per bar), total (beats), unit (the note that gets a beat: 4, or 8 for an 8th) }
+   * → [{ i (the item; null for a rest), at, len, tie (tied to the next) }]
    */
-  function notate(items, { bar, total }) {
-    const B = bar * BEAT, els = [];
+  function notate(items, rhythm) {
+    const { U, B, g } = metre(rhythm), els = [];
     let t = 0;
     const fill = (from, to, i) => {
       for (let p = from; p < to;) {
-        const end = Math.min(to, (Math.floor(p / B) + 1) * B), ls = i === null ? restLengths(p % B, end - p, B) : noteLengths(p, end - p);
+        const end = Math.min(to, (Math.floor(p / B) + 1) * B), ls = i === null ? restLengths(p % B, end - p, B, g) : noteLengths(p % B, end - p, g);
         if (!ls) return false;
         for (const len of ls) { els.push({ i, at: p, len, tie: i !== null && p + len < to }); p += len; }
       }
       return true;
     };
     for (let i = 0; i < items.length; i++) {
-      const at = twelfths(items[i].at), end = at + twelfths(items[i].beats);
+      const at = twelfths(items[i].at, U), end = at + twelfths(items[i].beats, U);
       if (!fill(t, at, null) || !fill(at, end, i)) return null;
       t = end;
     }
-    return fill(t, twelfths(total), null) ? els : null;
+    return fill(t, twelfths(rhythm.total, U), null) ? els : null;
   }
 
-  // Neighbours in the same beat that keep passes: the notes one beam joins, or a triplet
-  function groups(els, keep) {
+  // Neighbours in the same group of the bar that keep passes: the notes one beam joins, or a triplet
+  function groups(els, keep, { B, g: G8 }) {
     const out = [];
     els.forEach((e, k) => {
       if (!keep(e)) return;
-      const g = out[out.length - 1], beat = Math.floor(e.at / BEAT);
+      const g = out[out.length - 1], beat = Math.floor(e.at / B) * 100 + Math.floor((e.at % B) / G8);
       if (g && g.end === k && g.beat === beat) { g.els.push(e); g.end = k + 1; } else out.push({ beat, els: [e], end: k + 1 });
     });
     return out.map((g) => g.els);
   }
-  const beams = (els) => groups(els, (e) => e.i !== null && VALUE[e.len].v >= 8).filter((g) => g.length > 1);
+  const beams = (els, m = metre({ bar: 4 })) => groups(els, (e) => e.i !== null && VALUE[e.len].v >= 8, m).filter((g) => g.length > 1);
+
+  // Slurs: [first, last] item of each. A note marked slur is in the same bow as the one after it.
+  function slurs(items) {
+    const out = [];
+    items.forEach((it, i) => {
+      if (!it.slur || i + 1 >= items.length) return;
+      const s = out[out.length - 1];
+      if (s && s[1] === i) s[1] = i + 1; else out.push([i, i + 1]);
+    });
+    return out;
+  }
+  // The arc of one slur. at: [{ x, s }] for every note it covers, s = the step it has to stay outside of; dir: 1 above the
+  // notes, -1 below. → { peak (its farthest step), draw(y) }
+  function arc(at, dir) {
+    const a = at[0], z = at[at.length - 1], w = z.x - a.x, on = (t) => a.s + (z.s - a.s) * t;
+    // With its handles a third of the way in, the curve is h * 3t(1 - t) off the straight line between its ends
+    const h = at.slice(1, -1).reduce((m, p) => { const t = (p.x - a.x) / w; return Math.max(m, (dir * (p.s - on(t))) / (3 * t * (1 - t))); }, Math.min(5, 1.4 + w / 40));
+    const side = (y, k, from, to) => `C${num(from ? a.x + (2 * w) / 3 : a.x + w / 3)} ${num(y(on(from ? 2 / 3 : 1 / 3) + dir * k))} ${num(from ? a.x + w / 3 : a.x + (2 * w) / 3)} ${num(y(on(from ? 1 / 3 : 2 / 3) + dir * k))} ${num(to.x)} ${num(y(to.s))}`;
+    const peak = [0.25, 0.5, 0.75].map((t) => on(t) + dir * h * 3 * t * (1 - t)).reduce((m, s) => (dir * s > dir * m ? s : m));
+    return { peak, draw: (y) => `<path class="ti slur" d="M${num(a.x)} ${num(y(a.s))}${side(y, h, 0, z)}${side(y, h - 0.7, 1, a)}Z"/>` };
+  }
 
   const S = 10, K = S / 360, COL = 30, X0 = 22, HEAD_W = G.head.w * K;
   const ZOOM = 1.6; // drawn larger than the viewBox so it reads from the music stand
@@ -154,9 +181,9 @@
   const room = (len) => 20 + 7 * Math.log2(len / 3);
 
   function renderRhythm(items, els, opts) {
-    const B = opts.rhythm.bar * BEAT, ps = items.map(parse), accs = accidentals(items, opts.sigAcc || null, (it) => Math.floor(twelfths(it.at) / B));
+    const M = metre(opts.rhythm), B = M.B, ps = items.map(parse), accs = accidentals(items, opts.sigAcc || null, (it) => Math.floor(twelfths(it.at, M.U) / B));
     // Across: each written note and rest gets its x; bar lines go in front of the first one in a bar
-    const bars = [], seen = new Set(), inBeam = new Set(beams(els).flat());
+    const bars = [], seen = new Set(), inBeam = new Set(beams(els, M).flat());
     let x = 14;
     for (const e of els) {
       const first = e.i !== null && !seen.has(e.i), whole = e.i === null && e.at % B === 0 && e.len === B;
@@ -177,7 +204,7 @@
     const stemX = (e) => (e.dir > 0 ? e.x + e.w - 0.6 : e.x + 0.6);
     for (const e of notes) e.dir = away([e]);
     for (const e of stemmed) e.tip = e.dir > 0 ? Math.max(e.step + STEM, MIDDLE) : Math.min(e.step - STEM, MIDDLE);
-    const joined = beams(els).filter((g) => g.every((e) => e.step !== null));
+    const joined = beams(els, M).filter((g) => g.every((e) => e.step !== null));
     for (const g of joined) {
       const dir = away(g), a = g[0], z = g[g.length - 1];
       for (const e of g) { e.dir = dir; e.beam = g; }
@@ -186,12 +213,20 @@
       const up = Math.max(...g.map((e) => Math.max(dir * (e.step - line(e)) + STEM - (g.length > 2 ? 0.5 : 1), dir * (MIDDLE - line(e)))));
       for (const e of g) e.tip = dir * up + line(e);
     }
-    const trips = groups(els, (e) => e.V.t), heights = notes.flatMap((e) => [e.step + 2, e.step - 2, ...(e.tip === undefined ? [] : [e.tip + 1, e.tip - 1])]);
+    const trips = groups(els, (e) => e.V.t, M), heights = notes.flatMap((e) => [e.step + 2, e.step - 2, ...(e.tip === undefined ? [] : [e.tip + 1, e.tip - 1])]);
     for (const g of trips) {
       const own = g.filter((e) => e.step !== null), dir = own.length ? own[0].dir : 1;
       g.dir = dir; g.at = dir > 0 ? Math.max(TOP, ...own.map((e) => (e.tip === undefined ? e.step : Math.max(e.tip, e.step)))) + 2 : Math.min(BOTTOM, ...own.map((e) => (e.tip === undefined ? e.step : Math.min(e.tip, e.step)))) - 2;
       heights.push(g.at + 3 * dir);
     }
+    // A slur goes on the side of the noteheads, or above when the stems go both ways
+    const arcs = slurs(items).map(([i, j]) => {
+      const own = notes.filter((e) => e.i >= i && e.i <= j), dir = own.every((e) => e.dir > 0) ? -1 : 1;
+      if (own.length < 2) return null;
+      const at = own.map((e) => (e.dir === dir && e.tip !== undefined ? { x: stemX(e), s: e.tip + dir } : { x: e.x + e.w / 2, s: e.step + dir * (e.first && e.i > i && accs[e.i] !== null ? 2.8 : 1.8) }));
+      return arc(at, dir);
+    }).filter(Boolean);
+    heights.push(...arcs.map((a) => a.peak));
 
     return frame(heights, W, opts, (y) => {
       const line = (cls, x1, s1, x2, s2) => `<line class="${cls}" x1="${num(x1)}" x2="${num(x2)}" y1="${num(y(s1))}" y2="${num(y(s2))}"/>`;
@@ -235,6 +270,7 @@
         if (!one) over += line("tb", a, g.at, m - 5, g.at) + line("tb", m + 5, g.at, z, g.at) + line("tb", a, g.at, a, g.at - g.dir) + line("tb", z, g.at, z, g.at - g.dir);
         over += `<text class="tp" x="${num(m)}" y="${num(y(g.at) + 3.4)}" text-anchor="middle">3</text>`;
       }
+      over += arcs.map((a) => a.draw(y)).join("");
       const barLines = bars.map((b) => line("bl", b, TOP, b, BOTTOM)).join("") + line("bl", W - 4.5, TOP, W - 4.5, BOTTOM) + line("bl end", W - 1.5, TOP, W - 1.5, BOTTOM);
       return `${barLines}${rest.join("")}${by.map((g, i) => `<g class="sn" data-i="${i}">${g}</g>`).join("")}${over}`;
     }, (i) => { const e = els.find((n) => n.i === i); return e.x + e.w / 2; }, "The drill's notes and rhythm as sheet music");
@@ -247,19 +283,20 @@
     const lines = (w) => [BOTTOM, 32, 34, 36, TOP].map((s) => `<line class="sl" x1="0" x2="${num(w)}" y1="${y(s)}" y2="${y(s)}"/>`).join("");
     const sig = opts.sigAcc ? signature(opts.sigAcc) : [], bar = opts.rhythm && G[`t${opts.rhythm.bar}`] ? opts.rhythm.bar : null;
     const kw = 40 + sig.length * 9 + 4, tx = kw + (sig.length ? 2 : -4), hw = bar ? tx + 20 : kw;
-    const time = bar ? glyph(`t${bar}`, tx, y(36)) + glyph("t4", tx, y(32)) : "";
+    const time = bar ? glyph(`t${bar}`, tx, y(36)) + glyph(`t${opts.rhythm.unit || 4}`, tx, y(32)) : "";
     const head = `<svg class="sh" viewBox="0 0 ${hw} ${H}" width="${hw * ZOOM}" height="${H * ZOOM}" aria-hidden="true">${lines(hw)}${glyph("clef", 6, y(32))}${sig.map((a, i) => glyph(a.acc, 40 + i * 9, y(a.step))).join("")}${time}</svg>`;
     const body = `<svg class="sb" viewBox="0 0 ${num(W)} ${H}" width="${num(W * ZOOM)}" height="${H * ZOOM}" role="img" aria-label="${label}">${lines(W)}${draw(y)}</svg>`;
     return { head, body, x: (i) => centre(i) * ZOOM, width: W * ZOOM, height: H * ZOOM };
   }
 
   // { head: clef, key and time signature SVG, body: notes SVG, x: centre of note i in the body, width, height } (sizes in CSS px)
-  // opts: sigAcc (the key signature); rhythm ({ bar, total }, for notes with at and beats): written out as sheet music
+  // opts: sigAcc (the key signature); rhythm ({ bar, total, unit }, for notes with at and beats): written out as sheet music
   function render(items, opts = {}) {
     const els = opts.rhythm ? notate(items, opts.rhythm) : null;
     if (els) return renderRhythm(items, els, opts);
     const ps = items.map(parse), accs = accidentals(items, opts.sigAcc || null);
-    return frame(ps.filter(Boolean).flatMap((p) => [p.step + 2, p.step - 2]), X0 + items.length * COL + 8, { sigAcc: opts.sigAcc }, (y) => items.map((it, i) => {
+    const arcs = slurs(items).filter(([i, j]) => ps.slice(i, j + 1).every(Boolean)).map(([i, j]) => arc(ps.slice(i, j + 1).map((p, k) => ({ x: X0 + (i + k) * COL + HEAD_W / 2, s: p.step + (k && accs[i + k] !== null ? 2.8 : 1.8) })), 1));
+    return frame([...ps.filter(Boolean).flatMap((p) => [p.step + 2, p.step - 2]), ...arcs.map((a) => a.peak)], X0 + items.length * COL + 8, { sigAcc: opts.sigAcc }, (y) => items.map((it, i) => {
       const p = ps[i], hx = X0 + i * COL;
       let g = `<rect class="col" x="${hx - COL / 2 + HEAD_W / 2}" y="0" width="${COL}" height="${y(null)}" rx="4"/>`;
       if (!p) return `<g class="sn" data-i="${i}">${g}</g>`;
@@ -268,10 +305,10 @@
       if (accs[i] !== null) g += glyph(accs[i], hx - G[accs[i]].w * K - 2, y(p.step));
       g += glyph("head", hx, y(p.step));
       return `<g class="sn" data-i="${i}">${g}</g>`;
-    }).join(""), (i) => X0 + i * COL + HEAD_W / 2, "The drill's notes on a treble staff");
+    }).join("") + arcs.map((a) => a.draw(y)).join(""), (i) => X0 + i * COL + HEAD_W / 2, "The drill's notes on a treble staff");
   }
 
-  const api = { parse, signature, accidentals, notate, beams, render };
+  const api = { parse, signature, accidentals, notate, beams, metre, slurs, render };
   if (typeof module !== "undefined" && module.exports) module.exports = api;
   else root.Staff = api;
 })(typeof window !== "undefined" ? window : globalThis);

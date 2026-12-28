@@ -43,8 +43,13 @@ const accepted = (r, name) => { const v = W.parseImport(JSON.stringify(r.piece))
     // 6/8 counts 8ths; a pickup lines up with the downbeat; 32nds make the beat shorter; silent bars at the ends go
     const sic = `${note("D5", 0.75)}${note("E5", 0.25)}${note("F#5", 0.5)}${note("G5", 1)}${note("F#5", 0.5)}`;
     const r = S.toPiece(S.readMusicXML(xml([attrs(2, 6, 8) + sic, sic]))), d = drillsOf(r.piece)[0];
-    check("6/8: a beat is an 8th", d.beatsPerBar === 6 && d.notes.slice(0, 3).map((n) => n.beats).join() === "1.5,0.5,1", d);
+    check("6/8: a beat is an 8th", d.beatsPerBar === 6 && d.beatUnit === 8 && d.notes.slice(0, 3).map((n) => n.beats).join() === "1.5,0.5,1", d);
     accepted(r, "6/8");
+    // Slurs: over a tie, over the bar line, one ending where the next starts, and one cut off by a rest
+    const sl = (...t) => `<notations>${t.map((x) => `<slur type="${x}" number="1"/>`).join("")}</notations>`;
+    const bowed = drillsOf(S.toPiece(S.readMusicXML(xml([attrs(2, 4, 4) + note("D5", 1).replace("</note>", `${sl("start")}</note>`) + note("E5", 1) + note("F#5", 1).replace("</note>", `${sl("stop", "start")}</note>`) + note("G5", 1, `<tie type="start"/>`),
+      note("G5", 1, `<tie type="stop"/>`) + note("A5", 1).replace("</note>", `${sl("stop")}</note>`) + note("B5", 0.5).replace("</note>", `${sl("start")}</note>`) + rest(0.5) + note("A5", 1)]))).piece)[0];
+    check("slurs", bowed.notes.map((x) => (x.rest ? "r" : x.slur ? 1 : 0)).join("") === "111100r0", bowed.notes);
     const up = drillsOf(S.toPiece(S.readMusicXML(xml([`${attrs(1, 3, 4)}${note("D5", 1)}`, note("G5", 2) + note("A5", 1)], { first: 0 }))).piece)[0];
     check("pickup: rests up to it", up.notes[0].rest === 2 && up.beatsPerBar === 3, up);
     const fast = S.toPiece(S.readMusicXML(xml([`${attrs(0, 2, 4)}${note("A4", 0.125)}${note("B4", 0.125)}${note("C5", 0.75)}${note("D5", 1)}`])));
