@@ -1,0 +1,84 @@
+{
+  "run": "2026-12-27",
+  "app": "violin",
+  "focus": null,
+  "proposals": [
+    {
+      "id": "violin-2026-12-27-1",
+      "app": "violin",
+      "created_at": "2026-12-27",
+      "ttl": 30,
+      "rank": 1,
+      "title": "Practise a hard passage in changed rhythms",
+      "problem": "When a run of even notes in your piece keeps coming out uneven or off, My piece only offers the one note to fix, an extra drill if somebody wrote one, or the same passage 20% slower. Teachers often have you play such a run long–short, then short–long; the app does that for scales but not for your piece.",
+      "evidence": [
+        {
+          "source_url": "https://github.com/claudiamatosa/fortissimo/issues/48",
+          "quote_or_summary": "Maker of a violin practice app, listing what violin teachers give for a hard passage: \"Changing the rhythm of even notes: dotted, then reversed dotted.\""
+        },
+        {
+          "source_url": "https://github.com/jacob-delgado/practicekit/issues/630",
+          "quote_or_summary": "Guitar practice app, on what it lacks from Molly Gebrian's method: \"Vary the repetitions: tempo, dynamics, articulation, feel, a skeleton of the passage\" (variation in general, not dotted rhythms by name)."
+        },
+        {
+          "source_url": "https://github.com/eklavyamirani/violin-practice-system/blob/d2a1137/docs/guide.md#L62",
+          "quote_or_summary": "The app today: dotted long–short, dotted short–long and triplet versions exist for the full scale run in Free practice."
+        },
+        {
+          "source_url": "https://github.com/eklavyamirani/violin-practice-system/blob/d2a1137/index.html#L3218-L3224",
+          "quote_or_summary": "The app today: step 2 of a passage session is a note to fix, an extra drill, or the passage 20% slower; there is no rhythm version."
+        }
+      ],
+      "hypothesis": "If we add rhythm versions of a passage's even-note runs as a choice in step 2 of its session, the owner would work through fast or uneven bars in a new way instead of repeating them the same way or stopping to ask Claude for a drill.",
+      "acceptance_criteria": [
+        "A passage with at least 6 equal-length notes in a row offers \"Change the rhythm\" in step 2: long–short, then short–long, made from that run with its own notes, fingering and positions; the choices offered today stay",
+        "The versions reuse the scale rhythms' note lengths (scales.js) and are scored as ordinary rhythm drills; a passage with no such run doesn't show the choice",
+        "They don't change whether the passage counts as clean, and finishing one leads to step 3, the passage as written",
+        "Unit tests cover finding the run and the written lengths, including triplets, rests and a run that starts off the beat; a headless Chromium test with synthetic audio plays one version and lands on step 3"
+      ],
+      "success_signal": "Within three weeks the owner uses a rhythm version on at least two passages, and in the same sessions the passage as written comes out better in step 3 than in step 1.",
+      "effort_estimate": "S",
+      "strongest_reason_not_to_build": "Claude can already write a dotted version as an extra drill for any passage, through the connector or by paste, and the owner prefers Claude to write the drills. The outside evidence is two app makers' plans, not learners complaining.",
+      "revisits": null
+    },
+    {
+      "id": "violin-2026-12-27-2",
+      "app": "violin",
+      "created_at": "2026-12-27",
+      "ttl": 30,
+      "rank": 2,
+      "title": "Bring finished passages of your piece back on a later day",
+      "problem": "Once every drill in a passage has a medal, My piece calls it clean for good. A passage you got right after ten tries on Monday can fall apart on Thursday, and nothing asks you to try it cold, so you find out in the lesson.",
+      "evidence": [
+        {
+          "source_url": "https://github.com/jacob-delgado/practicekit/issues/630",
+          "quote_or_summary": "Guitar practice app, planning a schedule for pieces: \"Three days on a piece, then a day off from it, then back to it cold\". It also plans to switch between hard spots instead of repeating one in a block."
+        },
+        {
+          "source_url": "https://github.com/sunstrikes/auto-fingering/issues/22",
+          "quote_or_summary": "Maker of a piano practice app for self-taught players (in Chinese): drilling one section in a block gives false fluency and is forgotten by the next day; asks for mixed practice and review across days."
+        },
+        {
+          "source_url": "https://github.com/eklavyamirani/violin-practice-system/blob/d2a1137/docs/guide.md#L15",
+          "quote_or_summary": "The app today: a passage is clean when every drill in it has a medal; \"Nothing is locked and nothing counts down.\""
+        },
+        {
+          "source_url": "https://github.com/eklavyamirani/violin-practice-system/blob/d2a1137/docs/guide.md#L47",
+          "quote_or_summary": "The app today: Path skills do come back, after 1 to 30 days, and only the first try of a session counts. Passages of a piece don't."
+        }
+      ],
+      "hypothesis": "If we add a short \"still there?\" check of one or two clean passages at the start of a piece session, the owner would catch passages that slipped before the lesson and spend the time on those.",
+      "acceptance_criteria": [
+        "A passage that became clean on an earlier day can be offered as a cold check, using the Path's review gaps (1, 2, 4, 7, 14, 30 days); at most two a day, oldest first, on My piece",
+        "Only the first try of the day counts: a pass moves the next check further out, a miss shows \"slipped, worth a session\" and offers that passage's session; medals are never taken away",
+        "Checks can be skipped with no penalty, and no count of overdue passages is shown",
+        "It is worked out from runs already kept or stored with the piece, and synced; Path reviews are unchanged",
+        "Unit tests with a fake date cover due, pass, miss, skip and two devices; a headless Chromium test with synthetic audio passes one check and misses one"
+      ],
+      "success_signal": "Over a month the checks find at least one passage that slipped, and the owner fixes it before a lesson.",
+      "effort_estimate": "M",
+      "strongest_reason_not_to_build": "My piece was deliberately built so that nothing counts down, and a review queue could feel like homework. Playing the whole piece through with Record a run-through already shows which passages slipped, and the outside evidence is two app makers' plans, not learner complaints.",
+      "revisits": null
+    }
+  ]
+}

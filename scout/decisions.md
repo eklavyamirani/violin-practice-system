@@ -23,3 +23,5 @@ One line per decision, appended by the session where the owner decided (see [REA
 - 2026-11-20 · watch-out-notes · #27 · prototyped · Watch-out notes before you start — hold: "6. Hold. I haven't used it yet."
 - 2026-11-21 · watch-out-notes · #27 · prototyped · Watch-out notes before you start — iterate: "I like the idea. Let's take this further. Research Molly Gebrian's method of repetition to reinforce the correct muscle memory. It should be a "fix this note" or "fix this progression" mode."
 - 2026-11-21 · watch-out-notes · #27 · promoted · Watch-out notes before you start — "Promote" (after round 2, fix this note / fix this progression: prototype #24 at db04aab; the build is a fresh PR)
+- 2026-12-27 · violin-2026-12-27-1 · draft · rejected · Practise a hard passage in changed rhythms — "V1, W2, W3 might be useful in future. […] V1 can be done by Claude today, so let's use that."
+- 2026-12-27 · violin-2026-12-27-2 · draft · rejected · Bring finished passages of your piece back on a later day — "2. I use for score, I can just play from there"
