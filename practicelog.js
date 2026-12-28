@@ -176,7 +176,7 @@
     "earlier/later split the range in half (by practice day, or by run within a single day); trend compares them by within15Rate and avgAbsCents, so a tighter target alone never reads as worse. An open string (position null) that is off was tuned off, not fingered off. timingMs (tempo runs) = + late, − early against the click as heard.",
     "claudeDrills: drills the player imported. targetSpots are the spots the drill uses; before/after compare those spots across ALL drills in everything the app has kept, around the date the drill was added (or first practised, if the add date isn't known).",
   ].join(" ");
-  const HOW_TO_READ_FIXES = "fixes: Fix this note / Fix this progression sessions (cleanInARow clean repetitions, three unless the player changed the setting, then a 10-second break and as many again; a miss starts the set over). Each repetition is where the target touched down in cents, like a Place mode try (after a shift, its steady pitch; null = a wrong note), against tolerance; slideCents = it was then slid or adjusted that far (15¢ or more), which makes it a miss. Fix repetitions are not runs and are not in the patterns or spots above; the spots show whether a fix carried over into real drills.";
+  const HOW_TO_READ_FIXES = "fixes: Fix this note / Fix this progression sessions (cleanInARow clean repetitions, three unless the player changed the setting, then a 10-second break and as many again; a miss starts the set over). Each repetition is where the target touched down in cents, like a Place mode try (after a shift, its steady pitch; null = a wrong note), against tolerance; slideCents = it was then slid or adjusted that far (15¢ or more), which makes it a miss. kind \"frame\" = Fix my hand frame: each repetition is the four fingers in the frame's notes (fingers 1 to 4) once each in a mixed order; fingerCents is where each finger landed, cents the watched finger's, and it is clean when every gap between neighbouring fingers (and the hand as a whole) is within tolerance: a gap is the higher finger's cents minus the lower's, + too wide, − too narrow. Fix repetitions are not runs and are not in the patterns or spots above; the spots show whether a fix carried over into real drills.";
 
   // opts: { now, a4, customs: [{ key, title, goal, source, added, spots: [{ note, string }] }], pieces: [{ t, title, key, summary }],
   //   fixes: DB.fixes (fix.js record), detail }
@@ -266,9 +266,9 @@
     const fixFrom = range.id === "session" ? (from === null ? midnight(now) : from - SESSION_GAP_MS) : range.id === "today" ? midnight(now)
       : range.days ? midnight(now, range.days - 1) : 0;
     const fixes = (opts.fixes || []).filter((x) => x.t >= fixFrom && x.t <= now).sort((a, b) => a.t - b.t).map((x) => ({
-      time: stamp(x.t), note: x.note, string: x.string, finger: x.finger, position: x.pos, kind: x.kind, ...(x.from ? { from: x.from } : {}),
+      time: stamp(x.t), note: x.note, string: x.string, finger: x.finger, position: x.pos, kind: x.kind, ...(x.from ? { from: x.from } : {}), ...(x.frame ? { frame: x.frame } : {}),
       tolerance: x.tol, cleanInARow: x.set || 3, watchAvgCents: x.watchAvg, clean: x.clean, misses: x.misses, done: x.done,
-      reps: x.reps.map((r) => ({ cents: r.c, ok: r.ok, ...(r.wrong ? { wrongNote: r.wrong } : {}), ...(r.s !== undefined ? { slideCents: r.s } : {}) })) }));
+      reps: x.reps.map((r) => ({ cents: r.c, ok: r.ok, ...(r.wrong ? { wrongNote: r.wrong } : {}), ...(r.s !== undefined ? { slideCents: r.s } : {}), ...(r.f ? { fingerCents: r.f } : {}) })) }));
 
     return {
       format: FORMAT, exported: new Date(now).toISOString(), howToRead: HOW_TO_READ + (fixes.length ? " " + HOW_TO_READ_FIXES : ""),

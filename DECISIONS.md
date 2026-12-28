@@ -20,6 +20,14 @@ request of its own. Format:
 - Revisit if: <what would change the answer>
 ```
 
+## 2026-12-28 · Fix my hand frame judges the gaps between fingers, in mixed orders
+- Decided by: the owner, on 2026-12-28: "I might actually be putting the right finger down, but the previous finger or the next finger might not be correct", so "notes on the scale so that I can get all of them correctly with all 4 fingers when one finger goes wrong. And it doesn't have to be a proper ascending or descending scale. It could be different notes mixed together". How: an agent session, on the owner's behalf.
+- Decision: a third kind of fix beside the note and the progression. A try is the four fingers on one string in one position, once each in a mixed order. It is clean when the three gaps between neighbouring fingers and the hand's average are within the drill's tolerance. The note's own fix stays the first step; the hand frame is offered next to it, after it, and from a run's coach's notes.
+- Decision: a finger out of order isn't a miss. The order is new to the player on purpose, and a reading slip says nothing about the hand.
+- Decision: the Watch line shows under rhythm drills too. It was only under plain ones, so a passage from a piece never offered a fix outside the piece's session.
+- Rejected: judging each finger on its own, as four note fixes would: each can pass while two neighbours lean apart. Ignoring the average: a hand that slid a quarter of a step would pass with perfect gaps. Longer patterns than four notes: they add reading, not information about the gaps. Adding ready-made hand frame drills to My drills: a fix finds the string, position and key by itself.
+- Revisit if: the practice log shows gaps getting better in fixes but not in the next runs.
+
 ## 2026-12-28 · A rhythm run's results show and play yours against the page
 - Decided by: the owner, on 2026-12-28: "when I was reviewing the notes, I don't actually know how different my playthrough for the drill is in terms of the reference that we're using and what I'm playing", and "Build all 3 of the ideas". How: an agent session, on the owner's behalf.
 - Decision: the results of a rhythm drill write the notes out again with pitch, time and (when cut short) length under each, and play the run, the written rhythm, or both. The charts that were there are one tap away, under More.
