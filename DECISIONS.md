@@ -20,6 +20,14 @@ request of its own. Format:
 - Revisit if: <what would change the answer>
 ```
 
+## 2026-12-28 · A rhythm run's results show and play yours against the page
+- Decided by: the owner, on 2026-12-28: "when I was reviewing the notes, I don't actually know how different my playthrough for the drill is in terms of the reference that we're using and what I'm playing", and "Build all 3 of the ideas". How: an agent session, on the owner's behalf.
+- Decision: the results of a rhythm drill write the notes out again with pitch, time and (when cut short) length under each, and play the run, the written rhythm, or both. The charts that were there are one tap away, under More.
+- Decision: the run is recorded as samples on the audio clock, not with MediaRecorder as piece recordings are: MediaRecorder doesn't say when its first sample was, and a run played 50 ms off the click would show a mistake nobody made.
+- Decision: the recording stays in memory until the next run. It is never saved, synced or exported, which keeps the rule of 2026-12-21.
+- Rejected: moving each played notehead sideways and up or down from the written one: a 30¢ miss is about a seventh of a line space at most, too small to see from the stand, and time isn't to scale on printed music. The same view for drills without a rhythm: they have no timing to compare, and their landing chart already has the pitch.
+- Revisit if: the owner wants to keep a run to compare with a later one.
+
 ## 2026-12-28 · Rhythm drills are written out as sheet music, and Hear it never listens
 - Decided by: the owner, after a first practice on a real piece, on 2026-12-28: "That makes it really hard to know what is the rhythm that I'm playing and gets in the way of sight reading. Let's include proper sheet music notations", and "hear it activates listening mode which might be a bug". How: an agent session, on the owner's behalf.
 - Decision: `staff.js` writes a drill whose notes have `beats` with note values, stems, beams, flags, dots, ties, triplets, rests, bar lines and a time signature. The lanes stay above it: they show the count and the playhead. A drill without a rhythm keeps plain noteheads, because stems would claim a rhythm nobody wrote.

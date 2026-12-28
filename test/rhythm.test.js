@@ -137,5 +137,12 @@ check("head position", ch.head(20).x > 8 && ch.head(20).y1 === 52, ch.head(20));
 check("report rounds", JSON.stringify(R.report(clean.summary, 2)).length < 800 && R.report(clean.summary, 2).dotted.ratio > 2.8, R.report(clean.summary, 2));
 check("value names", R.valueName(1.5) === "dotted quarter" && R.fmtBeats(1.5) === "1½" && R.fmtBeats(0.5) === "½" && R.fmtBeats(2) === "2", [R.fmtBeats(1.5), R.fmtBeats(0.5)]);
 
+// One long note cut short among others that lasted: named, not averaged away
+{
+  const long = (held) => ({ long: [{ beats: 2, n: 2, held, lasted: null, cutShort: 1 }], values: [], dotted: null, evenRuns: [], meanOnsetMs: 0 });
+  const t = R.tips(long(1.75), { holdFrac: 0.85 });
+  check("one of two half notes cut short", t.length === 1 && /1 of 2 half notes \(2 beats\) was cut short/.test(t[0]), t);
+}
+
 console.log(fails ? `${fails} failed` : "all pass");
 process.exit(fails ? 1 : 0);
