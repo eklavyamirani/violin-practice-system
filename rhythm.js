@@ -149,13 +149,14 @@
       const nx = notes[k + 1];
       if (x.onBeat !== null && nx && nx.onBeat !== null && Math.abs(exp[k].at + exp[k].beats - exp[k + 1].at) < EPS) x.lastedBeats = nx.onBeat - x.onBeat;
     });
-    // Even, but not with the click: each note counts from the beat the player kept, and lengths are in that beat.
+    // Not with the click, but even: each note counts from the beat the player kept, and lengths are in that beat.
     // clickMs and sounded stay in the click's
-    const heardNotes = notes.filter((x) => !x.missed), own = ownPulse(heardNotes.map((x) => ({ at: x.item.at, ms: x.clickMs })), { beatMs, tolMs });
+    const heardNotes = notes.filter((x) => !x.missed), onClick = heardNotes.filter((x) => x.onTime).length;
+    const own = onClick >= WITH * notes.length ? null : ownPulse(heardNotes.map((x) => ({ at: x.item.at, ms: x.clickMs })), { beatMs, tolMs });
     if (own) heardNotes.forEach((x, i) => { x.timing = own.dev[i]; x.heldBeats /= own.stretch; if (x.lastedBeats !== null) x.lastedBeats /= own.stretch; judge(x); });
     for (const x of heardNotes) x.ok = x.wrong === null && x.inTune && x.onTime && x.held;
     const summary = summarize(notes), bpm = 60000 / beatMs;
-    summary.onClick = heardNotes.filter((x) => Math.abs(x.clickMs) <= tolMs).length;
+    summary.onClick = onClick;
     summary.pulse = own && { bpm: bpm / own.stretch, pct: Math.round((1 / own.stretch - 1) * 100), on: own.fit, endBeats: heardNotes[heardNotes.length - 1].clickMs / beatMs,
       jumps: own.jumps.map((i) => ({ k: heardNotes[i].k, label: heardNotes[i].item.label, at: heardNotes[i].item.at, ms: own.dev[i] })).filter((j) => Math.abs(j.ms) > tolMs) };
     return { notes, summary };

@@ -166,6 +166,11 @@ check("value names", R.valueName(1.5) === "dotted quarter" && R.fmtBeats(1.5) ==
   check("one long note left early, then even: that note and the early one, nothing after", wrongs(early).join() === `${cutAt - 1},${cutAt}` && !early.notes[cutAt - 1].held && early.notes[cutAt - 1].onTime && early.summary.pulse.jumps.length === 1 && Math.abs(early.summary.pulse.jumps[0].ms + 350) < 40, { w: wrongs(early), p: early.summary.pulse, cutAt });
   check("and it's named, with its place in the bar", say(early).some((t) => t.includes("ms early</b>, and you carried on evenly") && /\(bar \d, “\d( &)?”\)/.test(t)), say(early));
 
+  // 14 notes, the last 2 of them 200 ms ahead: 86% are with the click, although a beat that jumps would fit 13
+  const line = Array.from({ length: 14 }, (_, i) => ({ midi: 60 + (i % 5), at: i, beats: 1, label: "x" })), det = line.map((e, i) => ({ t: 5000 + i * 1000 - (i > 11 ? 200 : 0), dur: 900, midi: e.midi, cents: 0 }));
+  const most2 = R.score(line, det, { t0: 5000, beatMs: 1000, tolMs: 100, tol: 15 });
+  check("12 of 14 on the click: the click it is", most2.summary.onClick === 12 && most2.summary.pulse === null && most2.notes.filter((x) => !x.ok).length === 2, most2.summary);
+
   // The rules behind it, on bare start times: 24 8ths at ♩=30
   const pts = (f) => Array.from({ length: 24 }, (_, i) => ({ at: i / 2, ms: f(i) })), O = { beatMs: 2000, tolMs: 120 };
   check("no own beat for a run that's with the click", R.ownPulse(pts((i) => (i % 2 ? 60 : -50)), O) === null);

@@ -114,7 +114,7 @@ A drill whose notes have lengths (`beats`) is a rhythm drill. It's for practisin
 - The coach names the problem: long notes cut short (moving on early, or the sound fading while the next note still waits), long notes shrinking next to short ones, dotted rhythms played too even (the long:short ratio, 3 : 1 exact, about 2 : 1 for a triplet feel), and repeated notes that rush.
 - **Even, but not with the click**: when the notes fit a steady beat of your own better than the click's (up to about 10% faster or slower), the results say so ("Even, but 4% fast") and time each note against that beat, so one drift doesn't mark every note after it. Such a run can pass.
   - The same goes for one spot where you came in early or late and then carried on evenly: that note is marked and named with its place in the bar ("bar 2, “3 &”"), the ones after it aren't.
-  - It takes at least 6 notes, 2 more of them on your beat than on the click, and 60% of the run. Otherwise everything is timed against the click.
+  - It only happens when fewer than 85% of the notes were on the click, and it takes at least 6 notes, 2 more of them on your beat than on the click, and 60% of the run. Otherwise everything is timed against the click.
   - How many notes were on the click stays on the results, and *More* still draws the run against the click.
 - **Clicks fade out**: at ♩=60 or slower, a rhythm drill starts with a click on every 16th; faster ones, and drills with triplets, start with 8ths. With the ladder on:
   - 3 runs in a row with the click (85% of the notes started on it, whatever their pitch) take every other click away: 16ths, 8ths, then beats only. 2 runs in a row off it bring them back.
