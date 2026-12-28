@@ -36,7 +36,8 @@
   const num = (el, d) => (el && str(el) !== "" && isFinite(+str(el)) ? +str(el) : d);
 
   // A part: { name, notes: [{ midi, letter, acc, oct, start, dur, string?, finger? }], bars: [{ n, start, len, beats, unit, fifths, minor }] },
-  // times in quarter notes. One voice, the top note of a chord; tied notes are one note; grace notes are left out.
+  // times in quarter notes; slur: in the same bow as the next note. One voice, the top note of a chord; tied notes are one
+  // note; grace notes are left out.
   function readMusicXML(text) {
     const score = kid(parseXML(text), "score-partwise");
     if (!score) throw new ScoreError(/<score-timewise/.test(text) ? "This is a “timewise” MusicXML file. Export it again as partwise MusicXML." : "This isn't a MusicXML score.");
@@ -45,6 +46,7 @@
     const parts = kidsOf(score, "part").map((part, pi) => {
       const notes = [], bars = [];
       let div = 1, t = 0, beats = 4, unit = 4, fifths = 0, minor = false, voice = null, chordsCut = 0, grace = 0;
+      const open = new Set(); // slurs that have started and not ended, by their number
       for (const [mi, me] of kidsOf(part, "measure").entries()) {
         const start = t;
         let end = t, last = null;
@@ -71,10 +73,12 @@
             const tech = deep(el, "notations", "technical"), f = str(kid(tech, "fingering")), s = num(kid(tech, "string"), 0);
             const n = { midi: (oct + 1) * 12 + PC[letter] + acc, letter, acc, oct, start: at, dur,
               ...(/^[0-4]$/.test(f) ? { finger: f } : kid(tech, "open-string") ? { finger: "0" } : {}), ...(s >= 1 && s <= 4 ? { string: "EADG"[s - 1] } : {}) };
+            for (const x of kidsOf(el, "notations").flatMap((y) => kidsOf(y, "slur"))) { const k = x.attrs.number || "1"; if (x.attrs.type === "start") open.add(k); else if (x.attrs.type === "stop") open.delete(k); }
+            const slur = open.size > 0;
             if (chord && last) { chordsCut++; if (last.note && n.midi > last.note.midi) { Object.assign(last.note, { finger: undefined, string: undefined }, n); } continue; }
             const tie = kidsOf(el, "tie").some((x) => x.attrs.type === "stop"), prev = notes[notes.length - 1];
-            if (tie && prev && prev.midi === n.midi && Math.abs(prev.start + prev.dur - at) < EPS) { prev.dur += dur; last = { at, note: null }; continue; }
-            notes.push(n); last = { at, note: n };
+            if (tie && prev && prev.midi === n.midi && Math.abs(prev.start + prev.dur - at) < EPS) { prev.dur += dur; prev.slur = slur; last = { at, note: null }; continue; }
+            n.slur = slur; notes.push(n); last = { at, note: n };
           }
         }
         t = end;
@@ -309,11 +313,11 @@
       let k = 0;
       // Slower than written to begin with; the tempo ladder brings it up
       const bpm = Math.max(40, Math.min(120, Math.round((score.tempo || 90) * unit * 0.6)));
-      const drill = { format: "fingerboard-coach/drill@1", title: `${short} ${passages.length + 1} · bars ${name}`, key: keyOf(b), bpm, ...(Number.isInteger(perBar) && perBar >= 2 ? { beatsPerBar: perBar } : {}),
-        notes: items.map((x) => {
+      const drill = { format: "fingerboard-coach/drill@1", title: `${short} ${passages.length + 1} · bars ${name}`, key: keyOf(b), bpm, ...(Number.isInteger(perBar) && perBar >= 2 ? { beatsPerBar: perBar } : {}), ...(b.unit === 8 && unit === 2 && perBar >= 2 ? { beatUnit: 8 } : {}),
+        notes: items.map((x, i) => {
           if (x.rest) return { rest: x.rest };
           const f = fs[k++];
-          return { note: LETTERS[x.n.letter] + (ACC[x.n.acc] ?? "") + x.n.oct, string: f.string, finger: f.finger === "4x" ? "4x" : +f.finger, ...(f.pos ? { position: f.pos } : {}), beats: x.beats };
+          return { note: LETTERS[x.n.letter] + (ACC[x.n.acc] ?? "") + x.n.oct, string: f.string, finger: f.finger === "4x" ? "4x" : +f.finger, ...(f.pos ? { position: f.pos } : {}), beats: x.beats, ...(x.n.slur && items[i + 1] && !items[i + 1].rest ? { slur: true } : {}) };
         }) };
       passages.push({ title: `Bars ${name}`, bars: name, drills: [drill] });
     };

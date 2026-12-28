@@ -8,7 +8,8 @@
   const sd = (a) => { const m = mean(a); return Math.sqrt(mean(a.map((x) => (x - m) ** 2))); };
 
   const VALUES = [[0.25, "16th"], [1 / 3, "triplet 8th"], [0.5, "8th"], [0.75, "dotted 8th"], [1, "quarter"], [1.5, "dotted quarter"], [2, "half"], [3, "dotted half"], [4, "whole"]];
-  const valueName = (b) => { const v = VALUES.find(([x]) => Math.abs(x - b) < 0.01); return v ? v[1] : `${fmtBeats(b)}-beat`; };
+  // unit: the note that gets one beat (4 = quarter, 8 = 8th, in 3/8 and 6/8)
+  const valueName = (b, unit = 4) => { const v = VALUES.find(([x]) => Math.abs(x - (b * 4) / unit) < 0.01); return v ? v[1] : `${fmtBeats(b)}-beat`; };
   const FRACTIONS = [[0, ""], [0.25, "¼"], [1 / 3, "⅓"], [0.5, "½"], [2 / 3, "⅔"], [0.75, "¾"]];
   // Written lengths as fractions (1½), measured ones to one decimal (1.6)
   function fmtBeats(b) {
@@ -21,14 +22,19 @@
   // ---------- The click ----------
   // More clicks help at a slow tempo, but once they come closer together than 200–250 ms they get in the way
   // (Repp 2003, J. Motor Behavior 35, 355–370). So 16ths up to ♩=60; not under triplets, which they'd cross.
-  const CLICKS = { 4: "16ths", 2: "8ths", 1: "beats" }, WITH = 0.85, SUB_MS = 250;
+  // When a beat is an 8th, that's up to ♪=120, and there's nothing between the beats but 16ths.
+  const CLICKS = { 4: { 4: "16ths", 2: "8ths", 1: "beats" }, 8: { 2: "16ths", 1: "8ths" } }, WITH = 0.85, SUB_MS = 250;
+  const clickName = (clicks, unit = 4) => CLICKS[unit][clicks];
   const inFours = (b) => Math.abs(b * 4 - Math.round(b * 4)) < 0.01;
-  const finest = (notes, bpm) => (60000 / bpm / 4 >= SUB_MS && notes.every((n) => inFours(n.at) && inFours(n.beats)) ? 4 : 2);
+  function finest(notes, bpm, unit = 4) {
+    const per = 16 / unit; // 16ths in a beat
+    return 60000 / bpm / per >= SUB_MS && notes.every((n) => inFours(n.at) && inFours(n.beats)) ? per : per / 2;
+  }
 
   // A finished run moves the ladder one step at most. Two things are followed apart: how many clicks there are goes by
   // whether the notes stayed with the click (whatever their pitch), the speed by clean runs.
   // lad: { clicks, bpm, stay, off, passes, fails, best, gold, move }; run: { bpm, clicks, passed, share (notes on the
-  // click), ownBpm (when it was judged on the player's own beat), tier, notes }
+  // click), ownBpm (when it was judged on the player's own beat), tier, notes, unit }
   function ladder(lad, run) {
     const { bpm, clicks, passed } = run, onClick = run.share >= WITH, slow = !!run.ownBpm && run.ownBpm < bpm * 0.97;
     const L = { stay: 0, off: 0, passes: 0, fails: 0, ...lad };
@@ -42,10 +48,10 @@
     L.fails = passed ? 0 : L.fails + 1;
     L.passes = passed && !slow ? L.passes + 1 : 0; // even but behind the click isn't this tempo yet
     const go = (move, to) => Object.assign(L, { move, passes: 0, fails: 0 }, to);
-    if (L.off >= 2 && clicks < finest(run.notes, bpm)) go("more", { clicks: clicks * 2, stay: 0, off: 0 });
+    if (L.off >= 2 && clicks < finest(run.notes, bpm, run.unit)) go("more", { clicks: clicks * 2, stay: 0, off: 0 });
     else if (L.stay >= 3 && clicks > 1) go("fewer", { clicks: clicks / 2, stay: 0, off: 0 });
     else if (L.fails >= 2) go(bpm > 30 ? "slower" : "floor", { bpm: Math.max(30, Math.round(bpm * 0.92)) });
-    else if (L.passes >= 3) { const to = Math.min(200, Math.max(bpm + 1, Math.round(bpm * 1.06))); go("faster", { bpm: to, clicks: Math.min(clicks, finest(run.notes, to)) }); }
+    else if (L.passes >= 3) { const to = Math.min(200, Math.max(bpm + 1, Math.round(bpm * 1.06))); go("faster", { bpm: to, clicks: Math.min(clicks, finest(run.notes, to, run.unit)) }); }
     return L;
   }
 
@@ -126,7 +132,7 @@
 
   // exp: the written notes [{ midi, at, beats, ... }] (at = start in beats from the first downbeat)
   // det: heard notes from PieceIO.segment [{ t, dur, midi, cents }] (ms, on the detector's clock)
-  // o: t0 (time of the first downbeat as heard), beatMs, lat (click → detected delay), tol (¢), tolMs, holdFrac, total (beats)
+  // o: t0 (time of the first downbeat as heard), beatMs, lat (click → detected delay), tol (¢), tolMs, holdFrac, total (beats), unit
   function score(exp, det, o) {
     const { t0, beatMs, lat = 0, tol = 25, tolMs = 100, holdFrac = 0.85 } = o;
     const total = o.total !== undefined ? o.total : Math.max(...exp.map((e) => e.at + e.beats));
@@ -155,14 +161,14 @@
     const own = onClick >= WITH * notes.length ? null : ownPulse(heardNotes.map((x) => ({ at: x.item.at, ms: x.clickMs })), { beatMs, tolMs });
     if (own) heardNotes.forEach((x, i) => { x.timing = own.dev[i]; x.heldBeats /= own.stretch; if (x.lastedBeats !== null) x.lastedBeats /= own.stretch; judge(x); });
     for (const x of heardNotes) x.ok = x.wrong === null && x.inTune && x.onTime && x.held;
-    const summary = summarize(notes), bpm = 60000 / beatMs;
+    const summary = summarize(notes, o.unit), bpm = 60000 / beatMs;
     summary.onClick = onClick;
     summary.pulse = own && { bpm: bpm / own.stretch, pct: Math.round((1 / own.stretch - 1) * 100), on: own.fit, endBeats: heardNotes[heardNotes.length - 1].clickMs / beatMs,
       jumps: own.jumps.map((i) => ({ k: heardNotes[i].k, label: heardNotes[i].item.label, at: heardNotes[i].item.at, ms: own.dev[i] })).filter((j) => Math.abs(j.ms) > tolMs) };
     return { notes, summary };
   }
 
-  function summarize(notes) {
+  function summarize(notes, unit = 4) {
     const heard = notes.filter((x) => x.onBeat !== null);
     const group = (list, f) => { const g = new Map(); for (const x of list) { const k = f(x); if (!g.has(k)) g.set(k, []); g.get(k).push(x); } return [...g].sort((a, b) => a[0] - b[0]); };
     // Each written length: the median time it actually lasted
@@ -184,7 +190,7 @@
     for (let k = 0; k < notes.length;) {
       let j = k;
       while (j + 1 < notes.length && Math.abs(notes[j + 1].beats - notes[k].beats) < EPS && notes[j].lastedBeats !== null) j++;
-      if (notes[k].beats <= 0.5 + EPS && j - k + 1 >= 3) runs.push({ beats: notes[k].beats, iois: notes.slice(k, j).map((x) => x.lastedBeats) });
+      if ((notes[k].beats * 4) / unit <= 0.5 + EPS && j - k + 1 >= 3) runs.push({ beats: notes[k].beats, iois: notes.slice(k, j).map((x) => x.lastedBeats) });
       k = j + 1;
     }
     const evenRuns = group(runs, (r) => r.beats).map(([beats, g]) => { const iois = g.flatMap((r) => r.iois); return { beats, n: iois.length, lasted: mean(iois), unevenPct: Math.round((sd(iois) / beats) * 100) }; });
@@ -192,7 +198,6 @@
   }
 
   const cap = (t) => t[0].toUpperCase() + t.slice(1);
-  const plural = (b) => `${valueName(b)} notes`;
   const pct = (x) => `${Math.round(x * 100)}%`;
   // Where a note is in the drill, as it's counted: bar 2, “3 &”
   const SYL = [[0, ""], [0.25, " e"], [0.5, " &"], [0.75, " a"]];
@@ -203,14 +208,14 @@
     if (!p) return s.onClick !== undefined && s.onClick >= WITH * n ? [`✓ With the click: ${s.onClick} of ${n} notes started on it.`] : out;
     const pct = Math.abs(p.pct), how = pct ? `${pct}% ${p.pct > 0 ? "fast" : "slow"}` : "", even = p.on >= WITH * n, end = Math.abs(p.endBeats);
     const drift = pct && end >= 0.15 ? ` By the end you were ${fmt1(end)} beats ${p.endBeats < 0 ? "ahead of" : "behind"} the click.` : "";
-    if (even) out.push(`<b>Even, ${how ? `but ${how}` : p.jumps.length ? `except at ${p.jumps.length > 1 ? `${p.jumps.length} spots` : "one spot"}` : "but not with the click"}.</b> ${p.on} of ${n} notes kept one steady beat${pct ? `, at ♩=${Math.round(p.bpm)} instead of ${o.bpm || Math.round(p.bpm * (1 + p.pct / 100))}` : ""}.${drift} The rhythm is right: the notes are timed against your own beat here.${p.pct || !p.jumps.length ? " " : ""}${p.pct > 0 ? "To stay with the click, count out loud and wait for it: the note starts on the click, not when you're ready." : p.pct < 0 ? "To stay with the click, have the next finger down before it comes." : p.jumps.length ? "" : "Listen to a bar of clicks and count out loud before you come in."}`);
+    if (even) out.push(`<b>Even, ${how ? `but ${how}` : p.jumps.length ? `except at ${p.jumps.length > 1 ? `${p.jumps.length} spots` : "one spot"}` : "but not with the click"}.</b> ${p.on} of ${n} notes kept one steady beat${pct ? `, at ${o.unit === 8 ? "♪" : "♩"}=${Math.round(p.bpm)} instead of ${o.bpm || Math.round(p.bpm * (1 + p.pct / 100))}` : ""}.${drift} The rhythm is right: the notes are timed against your own beat here.${p.pct || !p.jumps.length ? " " : ""}${p.pct > 0 ? "To stay with the click, count out loud and wait for it: the note starts on the click, not when you're ready." : p.pct < 0 ? "To stay with the click, have the next finger down before it comes." : p.jumps.length ? "" : "Listen to a bar of clicks and count out loud before you come in."}`);
     else out.push(`<b>${how ? `${cap(how)}, and not even yet.` : "Not with the click, and not even yet."}</b> ${p.on} of ${n} notes fit one steady beat. They're timed against that beat here, not the click.`);
     for (const j of [...p.jumps].sort((a, b) => Math.abs(b.ms) - Math.abs(a.ms)).slice(0, 2)) out.push(`<b>${j.label} (${place(j.at, o.bar || 4)}) came ${Math.round(Math.abs(j.ms))} ms ${j.ms < 0 ? "early" : "late"}</b>, and you carried on evenly from there. So that's the one spot to fix: ${j.ms < 0 ? "the note before it was cut short" : "you waited before it"}.`);
     return out;
   }
-  // Coaching from a summary, most important first. o: holdFrac, tolMs, bpm, bar
+  // Coaching from a summary, most important first. o: holdFrac, tolMs, bpm, bar, unit
   function tips(s, o = {}) {
-    const out = clickTips(s, o), holdFrac = o.holdFrac || 0.85, tolMs = o.tolMs || 100;
+    const out = clickTips(s, o), holdFrac = o.holdFrac || 0.85, tolMs = o.tolMs || 100, plural = (b) => `${valueName(b, o.unit)} notes`;
     const worst = s.long.filter((g) => g.beats >= 2).map((g) => ({ ...g, frac: Math.min(g.held / g.beats, g.lasted !== null ? g.lasted / g.beats : 1) })).sort((a, b) => a.frac - b.frac)[0];
     if (worst) {
       const name = `${plural(worst.beats)} (${fmtBeats(worst.beats)} beats)`;
@@ -232,7 +237,7 @@
     if (s.dotted) {
       const r = s.dotted.ratio, count = s.dotted.short >= 0.5 - EPS ? `“1 (2) &” and play the short note on the “&”` : `“1 e & a” and play the short note on the “a”`;
       if (r < 2.5) out.push(`<b>Dotted rhythm too even:</b> long : short came out ${fmt1(r)} : 1 instead of 3 : 1, closer to a triplet, so the short note comes early. Count ${count}, as late as you dare: it leads into the next note.`);
-      else if (r > 3.6) out.push(`<b>Over-dotted:</b> long : short came out ${fmt1(r)} : 1 instead of 3 : 1, so the short note is late and clipped. Give it its full ${valueName(s.dotted.short)}.`);
+      else if (r > 3.6) out.push(`<b>Over-dotted:</b> long : short came out ${fmt1(r)} : 1 instead of 3 : 1, so the short note is late and clipped. Give it its full ${valueName(s.dotted.short, o.unit)}.`);
       else out.push(`✓ Dotted rhythm at ${fmt1(r)} : 1 (3 : 1 is exact).`);
     }
     for (const g of s.evenRuns) {
@@ -257,7 +262,7 @@
 
   // Written rhythm (top lane) and, after a run, what was played (bottom lane: from where the note started, for as
   // long as it sounded), one row per few bars, with the count underneath.
-  // o: total, bar, clicks (per beat: 2 = show the “&”s, 4 = “e & a”), results (score().notes), cur (index to outline), label(item)
+  // o: total, bar, clicks (per beat: 2 = show the “&”s, 4 = “e & a”), results (score().notes), cur (index to outline), label(item), unit
   function lanes(exp, o) {
     const W = 660, L = 8, RH = o.results ? 70 : 52, bars = Math.max(1, Math.ceil(o.total / o.bar - EPS));
     const perRow = o.bar * Math.min(4, bars), rows = Math.ceil(o.total / perRow - EPS), pw = (W - 2 * L) / perRow;
@@ -283,7 +288,7 @@
       const stroke = k === o.cur ? "var(--accent)" : res && res.missed ? "var(--bad)" : "var(--line)";
       for (const s of spans(e.at, e.at + e.beats)) {
         const y = s.r * RH + 4;
-        h += `<rect x="${s.x + 1}" y="${y}" width="${Math.max(2, s.w - 2)}" height="20" rx="4" fill="var(--panel-2)" stroke="${stroke}" stroke-width="${k === o.cur ? 2 : 1}"${res && res.missed ? ' stroke-dasharray="4 3"' : ""}><title>${o.label(e)} · ${valueName(e.beats)}</title></rect>`;
+        h += `<rect x="${s.x + 1}" y="${y}" width="${Math.max(2, s.w - 2)}" height="20" rx="4" fill="var(--panel-2)" stroke="${stroke}" stroke-width="${k === o.cur ? 2 : 1}"${res && res.missed ? ' stroke-dasharray="4 3"' : ""}><title>${o.label(e)} · ${valueName(e.beats, o.unit)}</title></rect>`;
         if (s.w >= 26) h += `<text x="${s.x + 5}" y="${y + 14}" font-size="10.5" font-weight="700" fill="var(--ink)">${o.label(e)}</text>`;
       }
       if (!res || res.onBeat === null) return;
@@ -299,7 +304,7 @@
     return { svg: `<svg class="rhythmChart" viewBox="0 0 ${W} ${rows * RH}" aria-label="Written rhythm${o.results ? " and what you played" : ""}">${h}</svg>`, head };
   }
 
-  const api = { CLICKS, WITH, finest, ladder, ownPulse, score, summarize, tips, report, lanes, align, valueName, fmtBeats, LONG };
+  const api = { clickName, WITH, finest, ladder, ownPulse, score, summarize, tips, report, lanes, align, valueName, fmtBeats, LONG };
   if (typeof module !== "undefined" && module.exports) module.exports = api;
   else root.Rhythm = api;
 })(this);

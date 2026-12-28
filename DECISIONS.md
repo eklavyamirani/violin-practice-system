@@ -20,6 +20,14 @@ request of its own. Format:
 - Revisit if: <what would change the answer>
 ```
 
+## 2026-12-28 · Drills can be in 3/8 and 6/8, and can carry slurs
+- Decided by: the owner, on 2026-12-28: "We do need support for slurs", with two pages in 6/8 and 3/8 to add. Both were what the notation decision of the same day said to wait for. How: an agent session, on the owner's behalf.
+- Decision: two optional fields in the drill format, still version 1. `beatUnit: 8` on the drill makes a beat an 8th, for its lengths, its tempo and its clicks. `slur: true` on a note puts it in the same bow as the next one. Drills without them are read, drawn and scored exactly as before.
+- Decision: slurs are shown and played by Hear it, not scored. The app hears where notes start; whether the bow changed in between isn't something it can tell reliably, and saying so would mark correct playing wrong.
+- Decision: MusicXML files bring their slurs and their 8th-note beat with them. MIDI has neither.
+- Rejected: a dotted quarter as the beat in 6/8, which is how it's felt at speed: at practice tempo that is one click every few seconds, and 8th clicks are what helps then. A slur as a pair of start and end marks, as in MusicXML: a missing end would run on through the drill. 9/8 and 12/8 as they are: no drill needs them, so a score file in either still comes out in bars of 3 or 6. Staccato dots, bow directions and dynamics: not asked for.
+- Revisit if: the owner plays a 3/8 or 6/8 passage faster than ♪=200, where the tempo setting ends, or misses the dots and bow marks while reading.
+
 ## 2026-12-28 · A rhythm run is timed against the player's own beat when it was even; the clicks follow staying with them
 - Decided by: the owner, on 2026-12-28: "It is very hard to use the ticks to play the rhythm" and "I would love a way to help me improve my rhythm using a metronome", then "Build all 3 of the ideas", the third being a click on every 16th that thins out as they stay with it, and results that say "even, but 4% fast" instead of marking every later note wrong. How: an agent session, on the owner's behalf.
 - Decision: two questions, answered apart. Was the rhythm right (scored, and it can pass)? Was it with the click (said in the results, and it sets how many clicks the next run gets)? Until now the second decided the first.

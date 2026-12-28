@@ -134,7 +134,7 @@ main { max-width: 1280px; margin: 0 auto; padding: 1rem; }
 .checks tr.ok td.v { color: var(--good); }
 
 .seg { display: flex; background: var(--panel-2); border-radius: 10px; padding: 3px; margin-bottom: .7rem; }
-.seg[hidden] { display: none; }
+.seg[hidden], .seg button[hidden] { display: none; }
 .seg button { flex: 1; border: 0; background: none; padding: .35rem .3rem; border-radius: 8px; font-size: .84rem; color: var(--muted); }
 .seg button.on { background: var(--panel); color: var(--ink); font-weight: 600; box-shadow: var(--shadow); }
 .toggle { display: flex; align-items: flex-start; gap: .6rem; padding: .35rem 0; cursor: pointer; }
@@ -505,7 +505,7 @@ main { max-width: 1280px; margin: 0 auto; padding: 1rem; }
           <div class="seg" id="perSeg"><button data-v="1">1 note/beat</button><button data-v="2">2</button><button data-v="3">3</button><button data-v="4">4</button></div>
           <div id="clickBox" hidden>
             <div class="seg" id="clickSeg"><button data-v="4">Click on 16ths</button><button data-v="2">8ths</button><button data-v="1">beats</button></div>
-            <p class="muted small">Rhythm drills are always played with the click. With the ladder on, 3 runs in a row with the click take every other one away (16ths, 8ths, beats), even when the pitch wasn't clean; 2 runs off it bring them back. 3 passes speed it up 6%, 2 misses slow it down. 16ths only up to ♩=60, and not in drills with triplets.</p>
+            <p class="muted small">Rhythm drills are always played with the click. With the ladder on, 3 runs in a row with the click take every other one away (16ths, 8ths, beats), even when the pitch wasn't clean; 2 runs off it bring them back. 3 passes speed it up 6%, 2 misses slow it down. 16ths only up to ♩=60 (♪=120 in 3/8 and 6/8, where a beat is an 8th), and not in drills with triplets.</p>
           </div>
           <label class="toggle" id="ladderBox"><input type="checkbox" id="optLadder"><span><b>Tempo ladder</b><small>Pass 3 runs in a row and the next one is 6% faster; miss 2 in a row and it's 8% slower. Speed only goes up once the notes are clean, and not on one lucky run.</small></span></label>
           <p class="muted small" id="pathTempoNote" hidden>The path sets the tempo for each skill: 6% faster after 3 clean runs in a row (both directions, one of them your first try of the session), 8% slower after 2 misses.</p>
@@ -1309,8 +1309,8 @@ function startRun(seq) {
     // One bar of clicks counts in; the notes are scored together once the last one has had its full length
     const beatMs = 60000 / s.bpm, bar = ex.rhythm.bar, clicks = clicksFor(ex);
     const first = startMetronome(s.bpm, bar + Math.ceil(ex.rhythm.total) + 1, bar, clicks);
-    run.tempo = { bpm: s.bpm, per: 1, beatMs, slot: beatMs, bar, t0: first + bar * beatMs, lat: latencyMs(), outLat: outLatencyMs(), tolMs: timingTol(beatMs / 2, run.tier), counting: true, onTime: 0 };
-    run.rhythm = { clicks, frames: [], total: ex.rhythm.total, bar, holdFrac: HOLD_FRAC[run.tier], zero: metro.startCtx + (bar * beatMs) / 1000 };
+    run.tempo = { bpm: s.bpm, per: 1, beatMs, slot: beatMs, bar, t0: first + bar * beatMs, lat: latencyMs(), outLat: outLatencyMs(), tolMs: timingTol((beatMs * ex.rhythm.unit) / 8, run.tier), counting: true, onTime: 0 };
+    run.rhythm = { clicks, frames: [], total: ex.rhythm.total, bar, unit: ex.rhythm.unit, holdFrac: HOLD_FRAC[run.tier], zero: metro.startCtx + (bar * beatMs) / 1000 };
     startTake(run);
     $("#beatDot").hidden = false;
   } else if (mode === "tempo") {
@@ -1323,7 +1323,7 @@ function startRun(seq) {
   $("#startBtn").textContent = "↻ Restart"; $("#stopBtn").hidden = false; $("#hearBtn").hidden = true;
   buildPath(); buildBoard();
   newTarget(performance.now());
-  setMsg(ex.rhythm ? `🎵 ${s.bpm} BPM, clicks on ${Rhythm.CLICKS[run.rhythm.clicks]}. One bar counts you in; then play each note for its full length. You get the results at the end.`
+  setMsg(ex.rhythm ? `🎵 ${beatSign(ex)}=${s.bpm}, clicks on ${Rhythm.clickName(run.rhythm.clicks, run.rhythm.unit)}. One bar counts you in; then play each note for its full length. You get the results at the end.`
     : ex.path && (mode === "lock" || mode === "place") ? `${mode === "lock" ? "Lock-in: learn the notes" : "Place: stop, place each finger, then bow"}. Only Flow and Tempo runs count toward the path.` : mode === "lock" ? "Play the note and hold it in tune until the ring fills." : mode === "place" ? "Place: stop the bow, put the finger down, then play. Where it touches down is the score; if it's off, lift it and place it again, don't slide." : mode === "flow" ? "Flow: play through at your own pace. Each note is scored where it first lands."
     : `⏱ ${s.bpm} BPM, ${s.per} note${s.per > 1 ? "s" : ""} per beat. Four clicks count you in, then play each note on its beat.`);
 }
@@ -1478,7 +1478,7 @@ function rhythmStep(t) {
 function finishRhythm() {
   const T = run.tempo, R = run.rhythm;
   R.take = endTake(T, R);
-  const sc = Rhythm.score(run.seq, PieceIO.segment(R.frames, { minNoteMs: 70 }), { t0: T.t0, beatMs: T.beatMs, lat: T.lat, tol: run.tol, tolMs: T.tolMs, holdFrac: R.holdFrac, total: R.total });
+  const sc = Rhythm.score(run.seq, PieceIO.segment(R.frames, { minNoteMs: 70 }), { t0: T.t0, beatMs: T.beatMs, lat: T.lat, tol: run.tol, tolMs: T.tolMs, holdFrac: R.holdFrac, total: R.total, unit: R.unit });
   R.summary = sc.summary;
   run.results = sc.notes;
   for (const x of sc.notes) {
@@ -1562,7 +1562,7 @@ function finishRun() {
   if (r.rhythm) {
     // Fewer clicks as the notes stay with them, faster as the runs come out clean (Rhythm.ladder)
     const S = r.rhythm.summary, bpm = r.tempo.bpm;
-    const lad = (rec.rhythm = Rhythm.ladder(rec.rhythm, { bpm, clicks: r.rhythm.clicks, passed, share: S.onClick / res.length, ownBpm: S.pulse ? S.pulse.bpm : null, tier: r.tier, notes: r.seq }));
+    const lad = (rec.rhythm = Rhythm.ladder(rec.rhythm, { bpm, clicks: r.rhythm.clicks, passed, share: S.onClick / res.length, ownBpm: S.pulse ? S.pulse.bpm : null, tier: r.tier, notes: r.seq, unit: r.rhythm.unit }));
     if (passed) r.xp += Math.round(bpm / 4);
     r.ladder = { ...lad };
     if (DB.settings.ladder) { DB.settings.bpm = lad.bpm; DB.settings.clicks = lad.clicks; }
@@ -1607,7 +1607,8 @@ function finishRun() {
 // the microphone on, and hands-free start then waits for Start, so trying the notes out doesn't begin a scored run.
 let hearing = null, heard = null; // heard: the drill that was last listened to and not started since
 // Clicks per beat for a rhythm drill: what's set, unless 16ths would be too close together at this tempo or cross its triplets
-const clicksFor = (ex, bpm = DB.settings.bpm) => Math.min(DB.settings.clicks, Rhythm.finest(ex.notes, bpm));
+const clicksFor = (ex, bpm = DB.settings.bpm) => Math.min(DB.settings.clicks, Rhythm.finest(ex.notes, bpm, ex.rhythm.unit));
+const beatSign = (ex) => (ex && ex.rhythm && ex.rhythm.unit === 8 ? "♪" : "♩"); // the note a rhythm drill's BPM counts
 async function hearRhythm() {
   const ex = exById(DB.selected);
   if (!ex.rhythm || run) return;
@@ -1618,16 +1619,17 @@ async function hearRhythm() {
   const s = DB.settings, beatS = 60 / s.bpm, bar = ex.rhythm.bar;
   startMetronome(s.bpm, bar + Math.ceil(ex.rhythm.total), bar, clicksFor(ex), c);
   const start = metro.startCtx + bar * beatS;
-  const oscs = ex.notes.map((it) => sustain(c, midiFreq(it.midi), start + it.at * beatS, it.beats * beatS));
+  const oscs = ex.notes.map((it) => sustain(c, midiFreq(it.midi), start + it.at * beatS, it.beats * beatS, it.slur));
   const endMs = (start + ex.rhythm.total * beatS - c.currentTime) * 1000 + 300;
   heard = ex.id;
   hearing = { oscs, timer: setTimeout(stopHearing, endMs) };
   suppressUntil = performance.now() + endMs; // don't let the app hear itself
   $("#hearBtn").textContent = "■ Stop";
-  setMsg(`🔊 One bar of clicks, then the rhythm at ${s.bpm} BPM. Listen to how long the long notes last.`);
+  setMsg(`🔊 One bar of clicks, then the rhythm at ${beatSign(ex)}=${s.bpm}. Listen to how long the long notes last.`);
 }
-function sustain(c, freq, at, dur) {
-  const o = c.createOscillator(), g = c.createGain(), end = at + Math.max(0.08, dur - 0.06); // a gap, so repeated notes are heard as two
+function sustain(c, freq, at, dur, slur) {
+  // A gap after it, so repeated notes are heard as two; under a slur it runs into the next note, as in one bow
+  const o = c.createOscillator(), g = c.createGain(), end = at + Math.max(0.08, slur ? dur + 0.015 : dur - 0.06);
   o.type = "triangle"; o.frequency.value = freq;
   g.gain.setValueAtTime(0, at); g.gain.linearRampToValueAtTime(0.16, at + 0.02); g.gain.linearRampToValueAtTime(0.12, end - 0.03); g.gain.linearRampToValueAtTime(0, end);
   o.connect(g).connect(c.destination); o.start(at); o.stop(end + 0.05);
@@ -1685,7 +1687,7 @@ function startReplay(r, which) {
     g.gain.setValueAtTime(0, at); g.gain.linearRampToValueAtTime(K.gain, at + 0.01); g.gain.setValueAtTime(K.gain, end - 0.03); g.gain.linearRampToValueAtTime(0, end);
     src.start(at, start, dur); nodes.push(src);
   };
-  const written = (it, at, dur) => nodes.push(sustain(c, midiFreq(it.midi), at, dur));
+  const written = (it, at, dur, slur) => nodes.push(sustain(c, midiFreq(it.midi), at, dur, slur));
   let t0, end, now;
   if (typeof which === "number") {
     const x = r.results[which], long = Math.min(1.5, x.item.beats * beatS), own = K && x.onBeat !== null ? Math.max(0.25, Math.min(1.5, x.heldBeats * beatS)) : 0;
@@ -1697,7 +1699,7 @@ function startReplay(r, which) {
     startMetronome(T.bpm, Math.ceil(R.total), R.bar, 1, c);
     t0 = metro.startCtx; end = t0 + R.total * beatS + 0.3;
     if (which !== "written") mine(t0 - 0.25, -0.25, R.total * beatS + 0.5);
-    if (which !== "yours") r.seq.forEach((it) => written(it, t0 + it.at * beatS, it.beats * beatS));
+    if (which !== "yours") r.seq.forEach((it) => written(it, t0 + it.at * beatS, it.beats * beatS, it.slur));
     now = () => { const b = (c.currentTime - t0) / beatS; let i = -1; while (i + 1 < r.seq.length && r.seq[i + 1].at <= b) i++; return i; };
   }
   heard = r.ex.id; // listening isn't playing: hands-free start waits for the button, as after Hear it
@@ -1733,7 +1735,7 @@ function markYours(i, follow) {
 // The written notes with what was played under each: how far off in pitch and in time, and a long note's length if it was cut short
 function yoursHTML(r) {
   const cells = Compare.cells(r.results, { tol: r.tol, tolMs: r.tempo.tolMs, name: noteName });
-  const S = Staff.render(r.seq, { sigAcc: staffSig(r.ex), rhythm: { bar: r.rhythm.bar, total: r.rhythm.total } });
+  const S = Staff.render(r.seq, { sigAcc: staffSig(r.ex), rhythm: { bar: r.rhythm.bar, total: r.rhythm.total, unit: r.rhythm.unit } });
   const at = (i) => `style="left:${S.x(i).toFixed(1)}px"`, row = (f) => `<div class="yrow" style="width:${S.width}px">${cells.map(f).join("")}</div>`;
   const val = (k) => row((c, i) => (c[k] ? `<span class="${c[k].cls}" ${at(i)}>${c[k].text}</span>` : "")), held = cells.some((c) => c.held);
   return `<h3>Yours against the page</h3>
@@ -1741,7 +1743,7 @@ function yoursHTML(r) {
     <div class="staff yours"><div class="staffhead">${S.head}<div class="yhead"><div>Note</div><div>Pitch ¢</div><div>Time ms</div>${held ? "<div>Held</div>" : ""}</div></div>
       <div class="staffbody" id="yoursBody">${S.body}${row((c, i) => `<button data-i="${i}" ${at(i)}>${c.label}</button>`)}${val("pitch")}${val("time")}${held ? val("held") : ""}</div></div>
     <p class="ysay" id="yoursSay">Tap a note to hear ${r.rhythm.take ? "yours, then the written one" : "it"}.</p>
-    <p class="muted small">↑ sharp, ↓ flat. ← early, → late. Your target: ±${r.tol}¢ and ±${r.tempo.tolMs} ms.${r.rhythm.summary.pulse ? ` Times are against the beat you kept (♩=${Math.round(r.rhythm.summary.pulse.bpm)}), not the click.` : ""}${r.rhythm.take ? "" : " This browser couldn't record the run, so there's nothing of yours to play."}</p>`;
+    <p class="muted small">↑ sharp, ↓ flat. ← early, → late. Your target: ±${r.tol}¢ and ±${r.tempo.tolMs} ms.${r.rhythm.summary.pulse ? ` Times are against the beat you kept (${beatSign(r.ex)}=${Math.round(r.rhythm.summary.pulse.bpm)}), not the click.` : ""}${r.rhythm.take ? "" : " This browser couldn't record the run, so there's nothing of yours to play."}</p>`;
 }
 function bindYours(r) {
   const body = $("#yoursBody"), cells = Compare.cells(r.results, { tol: r.tol, tolMs: r.tempo.tolMs, name: noteName });
@@ -2018,8 +2020,8 @@ function contextTips(res, tol, seq, ex) {
 }
 
 function rhythmTips(r) {
-  const L = r.ladder, R = r.rhythm, bpm = r.tempo.bpm, out = Rhythm.tips(R.summary, { holdFrac: R.holdFrac, tolMs: r.tempo.tolMs, bpm, bar: R.bar });
-  const clicks = Rhythm.CLICKS[R.clicks], next = L && Rhythm.CLICKS[L.clicks], off = R.summary.onClick < Rhythm.WITH * r.results.length;
+  const L = r.ladder, R = r.rhythm, bpm = r.tempo.bpm, out = Rhythm.tips(R.summary, { holdFrac: R.holdFrac, tolMs: r.tempo.tolMs, bpm, bar: R.bar, unit: R.unit });
+  const clicks = Rhythm.clickName(R.clicks, R.unit), next = L && Rhythm.clickName(L.clicks, R.unit), off = R.summary.onClick < Rhythm.WITH * r.results.length;
   const step = !L ? "" : L.move === "fewer" ? `🎵 <b>3 runs in a row with the click.</b> Next run it clicks only on the ${next}: now you count the ${clicks} yourself.`
     : L.move === "faster" ? `🎵 <b>3 passes in a row with clicks on ${clicks}.</b> Next run: ${L.bpm} BPM${L.clicks < R.clicks ? `, with clicks on ${next} (closer together they'd get in the way)` : ""}.`
     : L.move === "more" ? `🎵 Two runs in a row weren't with the click. Next run it clicks on the ${next}, so there's less time to drift between two clicks.`
@@ -2034,13 +2036,13 @@ function rhythmTips(r) {
 }
 // The written rhythm against what was played, and how long each kind of note lasted
 function rhythmResults(r, res) {
-  const s = r.rhythm.summary, lanes = Rhythm.lanes(r.seq, { total: r.rhythm.total, bar: r.rhythm.bar, clicks: r.rhythm.clicks, results: res, label: (e) => e.label });
+  const s = r.rhythm.summary, lanes = Rhythm.lanes(r.seq, { total: r.rhythm.total, bar: r.rhythm.bar, clicks: r.rhythm.clicks, results: res, label: (e) => e.label, unit: r.rhythm.unit });
   let h = `<h3>Rhythm in bars: written (top) and played (bottom)</h3>${lanes.svg}<p class="muted small">The bottom bar runs from where you started the note for as long as it sounded. Green: clean. Amber: rhythm right, pitch off. Red: early, late or cut short${s.pulse ? ", judged by the beat you kept; where the bars lean away from the ones above is how far that was from the click" : ""}.</p>`;
   if (s.values.length) {
     const max = Math.max(...s.values.map((v) => Math.max(v.beats, v.lasted)));
     h += `<h3>How long each kind of note lasted</h3><table class="lens"><tr><th>Note</th><th>Written</th><th>You played</th><th></th></tr>${s.values.map((v) => {
       const off = Math.abs(v.lasted / v.beats - 1), color = off <= 0.08 ? "var(--good)" : off <= 0.15 ? "var(--near)" : "var(--bad)";
-      return `<tr><td>${Rhythm.valueName(v.beats)}</td><td class="v">${Rhythm.fmtBeats(v.beats)} beat${v.beats > 1 ? "s" : ""}</td><td class="v" style="color:${color}">${v.lasted.toFixed(2)}</td><td><div class="lbar"><i style="width:${(v.lasted / max) * 100}%;background:${color}"></i><b style="left:${(v.beats / max) * 100}%"></b></div></td></tr>`;
+      return `<tr><td>${Rhythm.valueName(v.beats, r.rhythm.unit)}</td><td class="v">${Rhythm.fmtBeats(v.beats)} beat${v.beats > 1 ? "s" : ""}</td><td class="v" style="color:${color}">${v.lasted.toFixed(2)}</td><td><div class="lbar"><i style="width:${(v.lasted / max) * 100}%;background:${color}"></i><b style="left:${(v.beats / max) * 100}%"></b></div></td></tr>`;
     }).join("")}</table><p class="muted small">From each note's start to the next note's start (median). The black line marks the written length.</p>`;
   }
   return h;
@@ -2365,7 +2367,7 @@ function renderTarget() {
   updateBoardTarget();
 }
 
-const lengthBadge = (it) => (run && run.rhythm ? `<div class="badge">${Rhythm.valueName(it.beats)} · ${Rhythm.fmtBeats(it.beats)} beat${it.beats > 1 ? "s" : ""}</div>` : "");
+const lengthBadge = (it) => (run && run.rhythm ? `<div class="badge">${Rhythm.valueName(it.beats, run.rhythm.unit)} · ${Rhythm.fmtBeats(it.beats)} beat${it.beats > 1 ? "s" : ""}</div>` : "");
 
 function renderIdle() {
   const ex = exById(DB.selected);
@@ -2436,7 +2438,7 @@ function nearestFingering(m) {
 
 function renderStats(pop) {
   if (!run) { $("#runstats").innerHTML = ""; return; }
-  if (run.rhythm) { $("#runstats").innerHTML = `<span>♩ = <b>${run.tempo.bpm}</b></span><span>Clicks on <b>${Rhythm.CLICKS[run.rhythm.clicks]}</b></span><span>Note <b>${Math.min(run.idx + 1, run.seq.length)}</b>/${run.seq.length}</span><span>Goal <b>${TIERS[run.tier].icon} ±${run.tol}¢ · ±${run.tempo.tolMs} ms · long notes ${Math.round(run.rhythm.holdFrac * 100)}%</b></span>`; return; }
+  if (run.rhythm) { $("#runstats").innerHTML = `<span>${beatSign(run.ex)} = <b>${run.tempo.bpm}</b></span><span>Clicks on <b>${Rhythm.clickName(run.rhythm.clicks, run.rhythm.unit)}</b></span><span>Note <b>${Math.min(run.idx + 1, run.seq.length)}</b>/${run.seq.length}</span><span>Goal <b>${TIERS[run.tier].icon} ±${run.tol}¢ · ±${run.tempo.tolMs} ms · long notes ${Math.round(run.rhythm.holdFrac * 100)}%</b></span>`; return; }
   const ok = run.results.filter((x) => x && x.ok).length;
   const tempo = run.tempo ? `<span>♩ = <b>${run.tempo.bpm}</b></span><span>On time <b>${run.tempo.onTime}</b>${run.lastTiming ? ` <span class="muted">(${run.lastTiming})</span>` : ""}</span>` : "";
   $("#runstats").innerHTML = `${tempo}<span>Note <b>${Math.min(run.idx + 1, run.seq.length)}</b>/${run.seq.length}</span><span>${run.tempo ? "In tune & on time" : "In tune"} <b>${ok}</b></span><span>Combo <b class="${pop && run.combo > 1 ? "combo-pop" : ""}">×${run.combo}</b></span><span>XP <b>+${run.xp}</b></span><span>Goal <b>${run.ex.path ? "" : TIERS[run.tier].icon + " "}±${run.tol}¢</b></span>`;
@@ -2446,7 +2448,7 @@ function renderStats(pop) {
 let LANES = null;
 function buildLanes() {
   const ex = run ? run.ex : exById(DB.selected);
-  LANES = Rhythm.lanes(run ? run.seq : ex.notes, { total: ex.rhythm.total, bar: ex.rhythm.bar, clicks: run ? run.rhythm.clicks : clicksFor(ex), cur: run ? run.idx : -1, label: (e) => (reading() ? "" : e.label) });
+  LANES = Rhythm.lanes(run ? run.seq : ex.notes, { total: ex.rhythm.total, bar: ex.rhythm.bar, clicks: run ? run.rhythm.clicks : clicksFor(ex), cur: run ? run.idx : -1, label: (e) => (reading() ? "" : e.label), unit: ex.rhythm.unit });
   $("#path").innerHTML = LANES.svg;
 }
 function moveHead(beats) {
@@ -2919,16 +2921,16 @@ function trackStep(ex) {
   return ((lad || {}).gold || 0) >= G.bpm ? null : { id: ex.id, tier: 3, mode: "tempo", per: G.per, bpm: (lad && lad.next) || goalStart() };
 }
 const goldBpm = (ex) => { const rec = exRec(ex.id) || {}; return (ex.rhythm ? rec.rhythm || {} : (rec.tempo || {})[goalOf().per] || {}).gold || 0; };
-const goalText = (ex) => { const G = goalOf(); return `♩=${G.bpm}${G.per > 1 && !(ex && ex.rhythm) ? ` ×${G.per}` : ""}`; };
+const goalText = (ex) => { const G = goalOf(); return `${beatSign(ex)}=${G.bpm}${G.per > 1 && !(ex && ex.rhythm) ? ` ×${G.per}` : ""}`; };
 function trackText(ex) {
   if (ex.role !== "key") return "";
   const g = goldBpm(ex), G = goalOf();
-  return g >= G.bpm ? `✓ 🥇 at ${goalText(ex)}` : (exRec(ex.id) || {}).best >= 3 ? `🥇 at ♩=${g || "—"} of ${G.bpm}` : `goal 🥇 at ${goalText(ex)}`;
+  return g >= G.bpm ? `✓ 🥇 at ${goalText(ex)}` : (exRec(ex.id) || {}).best >= 3 ? `🥇 at ${beatSign(ex)}=${g || "—"} of ${G.bpm}` : `goal 🥇 at ${goalText(ex)}`;
 }
 function stepWhy(ex, st) {
   const G = goalOf();
   if (st.mode === "tempo") return `⏱ ♩=${st.bpm}, ${st.per} note${st.per > 1 ? "s" : ""} per beat, at 🥇 ±10¢. Goal ♩=${G.bpm}: 3 passes in a row and it goes up 6%.`;
-  if (ex.rhythm && st.tier === 3) return `At 🥇, with the clicks on beats. Goal ♩=${G.bpm}.`;
+  if (ex.rhythm && st.tier === 3) return `At 🥇, with the clicks on ${Rhythm.clickName(1, ex.rhythm.unit)}. Goal ${beatSign(ex)}=${G.bpm}.`;
   return `Aim for ${TIERS[st.tier].icon} ±${TIERS[st.tier].tol}¢. ${ex.role === "key" ? `Then 🥇 at ${goalText(ex)}.` : "🥈 is enough for a build-up drill."}`;
 }
 // The build-up drill where a run's misses cluster (`min` or more): shift landings go to the shift drills, the rest to their position
@@ -3056,7 +3058,7 @@ function packHTML(p, open) {
       <span class="pnm">${escapeHTML(short[i])}<div class="fr">${id === next ? `<span class="nx">▶ Next up</span> · ` : ""}${escapeHTML(exById(id).frame)}</div></span>${medalRow(id)}</button>`;
   }).join("") + `</details>`;
 }
-const passageHead = (x, st) => `<div class="passage"><span>${escapeHTML(x.title)}${x.bars && !x.title.includes(x.bars) ? ` <span class="st">bars ${escapeHTML(x.bars)}</span>` : ""}</span><span class="st ${st.status}">${st.status === "clean" ? `✓ clean${st.bpm ? ` at ♩=${st.bpm}` : ""}` : st.status === "working" ? "working on it" : "new"}</span></div>`;
+const passageHead = (x, st) => `<div class="passage"><span>${escapeHTML(x.title)}${x.bars && !x.title.includes(x.bars) ? ` <span class="st">bars ${escapeHTML(x.bars)}</span>` : ""}</span><span class="st ${st.status}">${st.status === "clean" ? `✓ clean${st.bpm ? ` at ${beatSign(exById(Works.drillId(x.drills[0])))}=${st.bpm}` : ""}` : st.status === "working" ? "working on it" : "new"}</span></div>`;
 function myDrillsHTML() {
   const own = packOf(DB.selected) || (isWork() && curWork() ? workPack(curWork()) : null), cur = own && packIds(own).length ? own : null, packs = packsLoaded().filter((p) => packIds(p).length), inPack = new Set(packs.flatMap(packIds));
   const loose = EXERCISES.filter((e) => e.custom && !inPack.has(e.id));
@@ -3095,7 +3097,7 @@ function selectEx(id, tier) {
   if (ex.rhythm) {
     // A rhythm drill picks up where its ladder left off, or starts at its own tempo with as many clicks as help there
     const lad = (exRec(id) || {}).rhythm;
-    if (!lad) { DB.settings.bpm = (ex.def && ex.def.bpm) || (ex.custom ? DB.settings.bpm : goalStart()); DB.settings.clicks = Rhythm.finest(ex.notes, DB.settings.bpm); }
+    if (!lad) { DB.settings.bpm = (ex.def && ex.def.bpm) || (ex.custom ? DB.settings.bpm : goalStart()); DB.settings.clicks = Rhythm.finest(ex.notes, DB.settings.bpm, ex.rhythm.unit); }
     else if (DB.settings.ladder) { DB.settings.bpm = lad.bpm; DB.settings.clicks = lad.clicks; }
   } else {
     if (ex.custom && ex.def.notesPerBeat) DB.settings.per = ex.def.notesPerBeat;
@@ -3134,7 +3136,12 @@ function syncSettingsUI() {
   $("#optHear").disabled = mode !== "lock" && mode !== "place";
   $("#tempoPanel").hidden = mode !== "tempo";
   $("#clickBox").hidden = !rh;
-  document.querySelectorAll("#clickSeg button").forEach((b) => { b.classList.toggle("on", rh && +b.dataset.v === clicksFor(exById(DB.selected))); b.disabled = rh && +b.dataset.v > Rhythm.finest(exById(DB.selected).notes, s.bpm); });
+  if (rh) document.querySelectorAll("#clickSeg button").forEach((b) => {
+    // The same three steps whatever the beat is: when it's an 8th, only 16ths fit between, so the first one goes
+    const v = +b.dataset.v, unit = selEx.rhythm.unit, name = Rhythm.clickName(v, unit);
+    b.hidden = !name; b.textContent = `${v === (unit === 8 ? 2 : 4) ? "Click on " : ""}${name || ""}`;
+    b.classList.toggle("on", v === clicksFor(selEx)); b.disabled = v > Rhythm.finest(selEx.notes, s.bpm, unit);
+  });
   if (!run) $("#hearBtn").hidden = !rh;
   $("#bpmVal").textContent = s.bpm; $("#bpmRange").value = s.bpm;
   document.querySelectorAll("#perSeg button").forEach((b) => b.classList.toggle("on", +b.dataset.v === s.per));

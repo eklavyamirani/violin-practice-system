@@ -60,8 +60,12 @@
     // A drill with note lengths is a rhythm drill: played to the click, and the same pitch may repeat
     const rhythmic = d.notes.some((n) => n && typeof n === "object" && (n.beats !== undefined || n.rest !== undefined));
     if (d.beatsPerBar !== undefined && (!Number.isInteger(d.beatsPerBar) || d.beatsPerBar < 2 || d.beatsPerBar > 6)) err(".beatsPerBar", "a whole number from 2 to 6.");
+    if (d.beatUnit !== undefined && d.beatUnit !== 4 && d.beatUnit !== 8) err(".beatUnit", "4 (a beat is a quarter) or 8 (a beat is an 8th, for 3/8 and 6/8).");
+    if (d.beatUnit !== undefined && !rhythmic) warn(".beatUnit", "ignored: only a drill whose notes have beats is written in a metre.");
     if (rhythmic && d.upAndBack) err(".upAndBack", "can't be used when notes have beats: a rhythm doesn't run backwards. Write the notes out instead.");
     if (rhythmic && d.notesPerBeat !== undefined) warn(".notesPerBeat", "ignored when notes have beats.");
+
+    if (!rhythmic && d.upAndBack && d.notes.some((n) => n && n.slur)) err(".upAndBack", "can't be used with slurs: the way back needs its own. Write the notes out instead.");
 
     const items = d.notes.map((n, i) => {
       const p = `.notes[${i}]`;
@@ -93,6 +97,16 @@
       }
       const item = { midi: pn.midi, string: s, finger, pos, key: pn.midi + s, label: pn.label, oct: pn.oct };
       if (rhythmic) item.beats = snapBeats(n.beats);
+      if (n.slur !== undefined) {
+        const nx = d.notes[i + 1];
+        if (typeof n.slur !== "boolean") err(`${p}.slur`, "must be true or false.");
+        else if (n.slur && (!nx || nx.rest !== undefined)) err(`${p}.slur`, `true means "in the same bow as the next note", but ${nx ? "a rest" : "nothing"} comes next. Leave it out on the last note of a slur.`);
+        else if (n.slur) {
+          item.slur = true;
+          const pn2 = parseNote(nx.note);
+          if (pn2 && pn2.midi === pn.midi) warn(`${p}.slur`, `${n.note} is slurred to the same note. The app only hears a repeat with a small stop in the bow; if it's a tie, write one longer note.`);
+        }
+      }
       if (n.guide !== undefined) {
         const g = parseNote(n.guide);
         if (!g) err(`${p}.guide`, `${JSON.stringify(n.guide)} isn't a note name.`);
@@ -115,7 +129,7 @@
       const timed = [];
       for (const x of seq) { if (!x.rest) timed.push({ ...x, at }); at += x.rest || x.beats; }
       if (timed.length > LIMITS.expanded) err("", `expands to ${timed.length} notes with repeat; keep it to ${LIMITS.expanded}.`);
-      return { errors, warnings, seq: timed, rhythm: { total: at, bar: d.beatsPerBar || 4 } };
+      return { errors, warnings, seq: timed, rhythm: { total: at, bar: d.beatsPerBar || 4, unit: d.beatUnit || 4 } };
     }
     if (seq.length > LIMITS.expanded) err("", `expands to ${seq.length} notes with upAndBack/repeat; keep it to ${LIMITS.expanded}.`);
     for (let i = 1; i < seq.length; i++) {
@@ -155,9 +169,11 @@
       if (String(n.finger) !== "0") o.position = n.position;
       if (n.guide) o.guide = n.guide.trim();
       if (n.beats !== undefined) o.beats = n.beats;
+      if (n.slur) o.slur = true;
       return o;
     });
     if (d.beatsPerBar) out.beatsPerBar = d.beatsPerBar;
+    if (d.beatUnit === 8) out.beatUnit = 8;
     if (d.upAndBack) out.upAndBack = true;
     if (d.repeat && d.repeat > 1) out.repeat = d.repeat;
     if (d.bpm) out.bpm = d.bpm;
@@ -185,6 +201,7 @@
       if (it.pos) o.position = it.pos;
       if (it.guide) o.guide = noteText(it.guide);
       if (it.beats !== undefined) o.beats = Math.round(it.beats * 1000) / 1000;
+      if (it.slur) o.slur = true;
       return o;
     }) };
   }
@@ -206,19 +223,21 @@ A drill is a JSON object. Paste it into the **My drills** tab (Import), or save 
   - finger (required): 0 (open string), 1, 2, 3, 4, or "4x" (4th finger stretched one note higher).
   - position (whole number 1–12, required unless finger is 0). In Nth position the 1st finger plays the note N letter-names above the open string, and the key decides its accidental. Example: A string, 3rd position, finger 1 = D5; E string, 5th position, finger 1 = C6.
   - guide (optional): a guide note for a shift, e.g. "A5". It is shown when this note is reached by a shift, and sounding it is not counted as a wrong note. It must be on the same string. Classic use when shifting down from finger 1 to finger 2: the guide is where finger 1 lands in the new position.
+  - slur (optional): true when this note is in the same bow as the next one. Four notes under one slur: true on the first three. Shown on the staff; the bowing itself isn't scored.
 - upAndBack (optional, default false): after the last note, play the notes again in reverse without repeating the turning note.
 - repeat (optional, 1–${LIMITS.repeat}, default 1): play the whole sequence this many times.
 - bpm (optional, 30–200): starting tempo for Tempo mode (metronome). After that the tempo ladder takes over.
 - notesPerBeat (optional, 1–4, default 1): how many notes fit in each click in Tempo mode.
 - beatsPerBar (optional, 2–6, default 4): for rhythm drills (below), where the bar lines and the accented click go.
+- beatUnit (optional, 4 or 8, default 4): for rhythm drills, the note that gets one beat. In 3/8 and 6/8 set 8 (with beatsPerBar 3 or 6): then beats and bpm count 8ths.
 
 ## Rhythm drills
 Give every note a length and the drill becomes a rhythm drill, for practising the rhythm of a passage from a piece:
-- beats (on every note): its written length in beats. 0.25 = 16th, 0.5 = 8th, 0.75 = dotted 8th, 1 = quarter, 1.5 = dotted quarter, 2 = half, 3 = dotted half, 4 = whole; triplet 8ths are 1/3 (0.333 is fine).
+- beats (on every note): its written length in beats. 0.25 = 16th, 0.5 = 8th, 0.75 = dotted 8th, 1 = quarter, 1.5 = dotted quarter, 2 = half, 3 = dotted half, 4 = whole; triplet 8ths are 1/3 (0.333 is fine). With beatUnit 8 a beat is an 8th: 0.5 = 16th, 1 = 8th, 1.5 = dotted 8th, 2 = quarter, 3 = dotted quarter, 6 = dotted half.
 - Rests are entries of their own in "notes": {"rest": 0.5}. Write tied notes as one note with the combined length.
 - The drill starts on the first downbeat after a one-bar count-in. For a pickup, start with a rest.
 - The same pitch may repeat (repeated notes, hooked bowings). The app hears a repeat as a dip in loudness, so each repeated note needs its own bow or a small stop in the bow.
-- It is always played with the metronome, clicking on 8ths at first and then only on beats. The player can listen to it first.
+- It is always played with the metronome, with extra clicks between the beats at a slow tempo that go away as the player stays with them. The player can listen to it first.
 - Each note is scored on pitch, on when it starts (against the click) and, for notes of 1½ beats or more, on how long it sounds.
 - upAndBack isn't allowed; repeat is.
 
@@ -248,6 +267,24 @@ Rhythm example (a dotted quarter and an 8th, then a half note):
     { "note": "D5", "string": "A", "finger": 3, "position": 1, "beats": 2 }
   ],
   "repeat": 2
+}
+
+Two bars of 6/8 (made up), the first with two slurs:
+{
+  "format": "${FORMAT}",
+  "title": "6/8: dotted 8th, 16th, 8th",
+  "key": "D major",
+  "bpm": 60,
+  "beatsPerBar": 6,
+  "beatUnit": 8,
+  "notes": [
+    { "note": "D5", "string": "A", "finger": 3, "position": 1, "beats": 1.5, "slur": true },
+    { "note": "C#5", "string": "A", "finger": 2, "position": 1, "beats": 0.5, "slur": true },
+    { "note": "D5", "string": "A", "finger": 3, "position": 1, "beats": 1 },
+    { "note": "A4", "string": "A", "finger": 0, "beats": 2, "slur": true },
+    { "note": "B4", "string": "A", "finger": 1, "position": 1, "beats": 1 },
+    { "note": "A4", "string": "A", "finger": 0, "beats": 6 }
+  ]
 }
 
 ## Example
@@ -287,7 +324,7 @@ Rhythm example (a dotted quarter and an 8th, then a half note):
     - shift: "up", "down" or null.
     - timingMs, onTime and missed: only in tempo runs. timingMs is when the note started compared with the click as heard: + late, − early. missed = the note wasn't heard in its beat window, so cents and timingMs are null. In a rhythm run with ownBeat (below), onTime is judged against the player's own beat, so a note can be onTime with a large timingMs.
     - beats, heldBeats, lastedBeats and held: only in rhythm runs. beats = written length; heldBeats = how long the note sounded; lastedBeats = from its start to the next note's start (null before a rest or at the end); held = false when a note of 1½ beats or more stopped sounding too soon.
-  - rhythm: only in rhythm runs. clicksPerBeat (4 = 16ths, 2 = 8ths, 1 = beats), meanOnsetMs (+ dragging, − rushing, against the click), notesOnClick (how many started on the click), ownBeat (null when the run was with the click or had no steady beat; else the player kept a beat of their own and the notes and lengths are judged by it: bpm, pctFaster than the click (− slower), notesOnIt, and jumps: notes that came in early or late after which they carried on evenly), dotted (ratio: median long:short of dotted pairs, 3 = exact; under ~2.5 sounds like a triplet), longNotes (for each length of 1½ beats or more: heldBeats and lastedBeats on average), values (for each written length: the median it actually lasted), evenRuns (runs of equal short notes: how long they lasted and how uneven, in % of their length).
+  - rhythm: only in rhythm runs. clicksPerBeat (4 = 16ths, 2 = 8ths, 1 = beats; with beatUnit 8: 2 = 16ths, 1 = 8ths), meanOnsetMs (+ dragging, − rushing, against the click), notesOnClick (how many started on the click), ownBeat (null when the run was with the click or had no steady beat; else the player kept a beat of their own and the notes and lengths are judged by it: bpm, pctFaster than the click (− slower), notesOnIt, and jumps: notes that came in early or late after which they carried on evenly), dotted (ratio: median long:short of dotted pairs, 3 = exact; under ~2.5 sounds like a triplet), longNotes (for each length of 1½ beats or more: heldBeats and lastedBeats on average), values (for each written length: the median it actually lasted), evenRuns (runs of equal short notes: how long they lasted and how uneven, in % of their length).
   - coachNotes: the app's own feedback for that run.
   - path: only for Path skills. nodeId, direction ("asc_desc" = up first, "desc_asc" = from the top), counted (false for Lock-in and Place runs), level ("learning" or "mastery"), passed, firstTryOfSession, and metrics: medianAbsCents, meanSignedCents, ascCents and descCents (average signed cents on notes reached going up / coming down), intervalEvennessCents (SD of whole-step sizes), octaveConsistencyCents (largest gap between octaves of the same note), ioiCV (rhythm evenness, Tempo runs only).
 - noteTrends: for each note in the drill, collected across all practice: avgCents over the last 20 landings, inTuneRate (share within ±15¢), landings and wrongNotes.

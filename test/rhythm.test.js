@@ -45,7 +45,19 @@ bad({ title: "x", upAndBack: true, notes: [n("A4", "A", 0, 1), n("D5", "A", 3, 1
 bad({ title: "x", notes: [{ rest: 1 }, n("A4", "A", 0, 1)] }, "at least 2 notes besides the rests");
 bad({ title: "x", notes: [{ rest: 9 }, n("A4", "A", 0, 1), n("A4", "A", 0, 1)] }, ".rest");
 check("plain drills still reject repeated pitches", D.parseImport(JSON.stringify({ title: "x", notes: [{ note: "A4", string: "A", finger: 0 }, { note: "A4", string: "A", finger: 0 }] })).errors.length === 1);
-check("doc rhythm example imports", D.parseImport(D.FORMAT_DOC.split("Rhythm example")[1].split("## Example")[0]).errors.length === 0);
+const docs = D.FORMAT_DOC.split("Rhythm example")[1].split("## Example")[0].split("Two bars of 6/8").map((t) => D.parseImport(t));
+check("doc rhythm examples import", docs.length === 2 && docs.every((r) => r.errors.length === 0 && r.warnings.length === 0 && r.drills.length === 1), docs);
+// 3/8 and 6/8: a beat is an 8th. Slurs: a note marked slur is in the same bow as the next one
+const six = D.toExercise(docs[1].drills[0]);
+check("6/8: two bars of six 8ths", six.rhythm.unit === 8 && six.rhythm.bar === 6 && six.rhythm.total === 12 && six.frame.includes("2 bars"), six);
+check("slurs reach the notes and survive an export", [six.notes, D.fromSequence("x", six.notes).notes].every((l) => l.map((x) => (x.slur ? 1 : 0)).join("") === "110100"), six.notes);
+check("a drill in quarters says nothing about it", !("beatUnit" in D.parseImport(JSON.stringify({ ...norm, beatUnit: 4 })).drills[0]) && rest.rhythm.unit === 4);
+bad({ title: "x", beatUnit: 16, notes: [n("A4", "A", 0, 1), n("B4", "A", 1, 1, 1)] }, ".beatUnit");
+bad({ title: "x", notes: [n("A4", "A", 0, 1), { ...n("B4", "A", 1, 1, 1), slur: true }] }, "nothing comes next");
+bad({ title: "x", notes: [{ ...n("A4", "A", 0, 1), slur: true }, { rest: 1 }, n("B4", "A", 1, 1, 1)] }, "a rest comes next");
+bad({ title: "x", notes: [{ ...n("A4", "A", 0, 1), slur: 1 }, n("B4", "A", 1, 1, 1)] }, "true or false");
+bad({ title: "x", upAndBack: true, notes: [{ note: "A4", string: "A", finger: 0, slur: true }, { note: "B4", string: "A", finger: 1, position: 1 }] }, ".upAndBack");
+check("a slur to the same note: a warning, not an error", ((r) => r.errors.length === 0 && r.warnings.length === 1)(D.parseImport(JSON.stringify({ title: "x", notes: [{ ...n("A4", "A", 0, 1), slur: true }, n("A4", "A", 0, 1)] }))));
 
 // ---------- Scoring ----------
 // Render a performance into 60 fps pitch frames: [{ midi, start, sound }] in beats. Each note fades over its last
@@ -191,6 +203,8 @@ check("value names", R.valueName(1.5) === "dotted quarter" && R.fmtBeats(1.5) ==
   const N = b16.notes, T3 = [{ at: 0, beats: 1 / 3 }, { at: 1 / 3, beats: 1 / 3 }, { at: 2 / 3, beats: 1 / 3 }];
   check("16ths up to ♩=60, then 8ths", R.finest(N, 30) === 4 && R.finest(N, 60) === 4 && R.finest(N, 61) === 2 && R.finest(N, 120) === 2);
   check("no 16ths across triplets", R.finest(T3, 40) === 2);
+  check("a beat that's an 8th: 16ths up to ♪=120, then 8ths", R.finest(N, 60, 8) === 2 && R.finest(N, 120, 8) === 2 && R.finest(N, 121, 8) === 1);
+  check("clicks and lengths by their written names", [R.clickName(2), R.clickName(2, 8), R.clickName(1, 8), R.clickName(4, 8), R.valueName(1), R.valueName(1, 8), R.valueName(1.5, 8), R.valueName(3, 8), R.valueName(6, 8)].join() === "8ths,16ths,8ths,,quarter,8th,dotted 8th,dotted quarter,dotted half");
   // runs: [passed, share on the click, own tempo] in a row, each at what the ladder says
   const go = (lad, runs, o = {}) => runs.reduce((l, [passed, share, ownBpm]) => R.ladder(l, { bpm: l.bpm, clicks: l.clicks, passed, share, ownBpm, tier: 1, notes: N, ...o }), lad);
   const at = (l) => `${l.clicks}@${l.bpm} ${l.move}`, from = (clicks, bpm) => ({ clicks, bpm, passes: 0, fails: 0 }); // as saved before there were 16ths
@@ -211,6 +225,18 @@ check("value names", R.valueName(1.5) === "dotted quarter" && R.fmtBeats(1.5) ==
   check("the count under the notes: 1 e & a", (e.match(/>e<\/text>/g) || []).length === 12 && (e.match(/>a<\/text>/g) || []).length === 12 && (e.match(/>&amp;<\/text>/g) || []).length === 12);
   const rep = R.report(run(b16, exact(b16, (x) => ({ start: x.at / 1.04, sound: x.beats / 1.04 }))).summary, 4);
   check("report: the beat they kept", rep.clicksPerBeat === 4 && rep.ownBeat.pctFaster === 4 && rep.ownBeat.notesOnIt === b16.notes.length && rep.notesOnClick < 8, rep);
+}
+
+// ---------- 6/8, slurred: scored like any other rhythm, named by the notes on the page ----------
+{
+  const beatMs = 1000, long = { ...six, notes: [0, 12].flatMap((o) => six.notes.map((x) => ({ ...x, at: x.at + o }))) };
+  const play = (stretch) => long.notes.map((x) => ({ t: 500 + x.at * beatMs * stretch, dur: x.beats * beatMs * stretch, midi: x.midi, cents: 0 }));
+  const o = { t0: 500, beatMs, total: 24, unit: 8 }, on = R.score(long.notes, play(1), o), fast = R.score(long.notes, play(0.95), o);
+  check("no gaps between the notes of a bow: all of them count", on.notes.every((x) => x.ok), on.notes.map((x) => x.ok));
+  check("the tips say 8ths and ♪", R.tips(fast.summary, { bpm: 60, bar: 6, unit: 8 }).join(" ").includes("♪=63 instead of 60"), R.tips(fast.summary, { bpm: 60, bar: 6, unit: 8 }));
+  check("long notes by their written name", R.tips(on.summary, { bpm: 60, bar: 6, unit: 8 }).join(" ").includes("Quarter notes (2 beats) held"), R.tips(on.summary, { bpm: 60, bar: 6, unit: 8 }));
+  const eighths = [0, 1, 2, 3, 4, 5].map((k) => ({ midi: 69 + (k % 2) * 2, label: "A", oct: 4, at: k, beats: 1 })), hurry = eighths.map((x, k) => ({ t: 500 + k * 850, dur: 850, midi: x.midi, cents: 0 }));
+  check("a run of 8ths is a run of short notes in 6/8 too", R.score(eighths, hurry, { ...o, total: 6 }).summary.evenRuns.length === 1 && R.score(eighths, hurry, { ...o, total: 6, unit: 4 }).summary.evenRuns.length === 0);
 }
 
 console.log(fails ? `${fails} failed` : "all pass");
