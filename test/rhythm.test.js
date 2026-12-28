@@ -144,5 +144,69 @@ check("value names", R.valueName(1.5) === "dotted quarter" && R.fmtBeats(1.5) ==
   check("one of two half notes cut short", t.length === 1 && /1 of 2 half notes \(2 beats\) was cut short/.test(t[0]), t);
 }
 
+// ---------- The player's own beat ----------
+{
+  const at = (f) => exact(b16, (x) => { const s = f(x.at), e = f(x.at + x.beats); return { start: s, sound: e - s }; }); // every start moved by f
+  const TOL = 90, sum = (r) => r.summary, wrongs = (r) => r.notes.filter((x) => !x.ok).map((x) => x.k), say = (r) => R.tips(r.summary, { bpm: 60, bar: 4, tolMs: TOL });
+  check("with the click: no beat of its own, and it says so", sum(clean).pulse === null && sum(clean).onClick === clean.notes.length && say(clean)[0].startsWith("✓ With the click"), say(clean));
+
+  const fast = run(b16, at((b) => b / 1.04));
+  check("4% fast and even: every note counts", wrongs(fast).length === 0 && fast.summary.pulse && fast.summary.pulse.pct === 4 && Math.round(fast.summary.pulse.bpm) === 62, { w: wrongs(fast), p: fast.summary.pulse });
+  check("4% fast: how few were on the click is kept", fast.summary.onClick < fast.notes.length / 2 && fast.notes.at(-1).clickMs < -300 && Math.abs(fast.notes.at(-1).timing) < 40, fast.notes.at(-1));
+  check("4% fast: said in words", /^<b>Even, but 4% fast\.<\/b> \d+ of \d+ notes kept one steady beat, at ♩=62 instead of 60\. By the end you were 0\.\d beats ahead/.test(say(fast)[0]) && !say(fast).some((t) => /rushing|too short|shrink|rush:/.test(t)), say(fast));
+  check("4% fast: lengths are in the player's beat", fast.summary.values.every((v) => Math.abs(v.lasted / v.beats - 1) < 0.05), fast.summary.values);
+  const slow = run(b16, at((b) => b * 1.05));
+  check("5% slow and even", wrongs(slow).length === 0 && slow.summary.pulse.pct === -5 && say(slow)[0].includes("Even, but 5% slow") && say(slow)[0].includes("behind the click"), say(slow));
+  const latest = run(b16, at((b) => b + 0.2));
+  check("the whole run 200 ms late: even, but not with the click", wrongs(latest).length === 0 && latest.summary.pulse.pct === 0 && say(latest)[0].startsWith("<b>Even, but not with the click."), say(latest));
+
+  // One long note left early, then even: one note is off, not every one after it
+  const cutAt = b16.notes.findIndex((x, i) => i > 2 && x.beats === 0.5), spot = b16.notes[cutAt].at;
+  const early = run(b16, at((b) => (b >= spot - 1e-6 ? b - 0.35 : b)));
+  check("one long note left early, then even: that note and the early one, nothing after", wrongs(early).join() === `${cutAt - 1},${cutAt}` && !early.notes[cutAt - 1].held && early.notes[cutAt - 1].onTime && early.summary.pulse.jumps.length === 1 && Math.abs(early.summary.pulse.jumps[0].ms + 350) < 40, { w: wrongs(early), p: early.summary.pulse, cutAt });
+  check("and it's named, with its place in the bar", say(early).some((t) => t.includes("ms early</b>, and you carried on evenly") && /\(bar \d, “\d( &)?”\)/.test(t)), say(early));
+
+  // The rules behind it, on bare start times: 24 8ths at ♩=30
+  const pts = (f) => Array.from({ length: 24 }, (_, i) => ({ at: i / 2, ms: f(i) })), O = { beatMs: 2000, tolMs: 120 };
+  check("no own beat for a run that's with the click", R.ownPulse(pts((i) => (i % 2 ? 60 : -50)), O) === null);
+  check("one or two wild notes aren't a new beat", R.ownPulse(pts((i) => (i === 7 ? 600 : i === 15 ? -500 : 0)), O) === null);
+  check("too few notes to tell", R.ownPulse(pts((i) => -40 * i).slice(0, 5), O) === null);
+  check("20% fast isn't the same rhythm any more", (R.ownPulse(pts((i) => -200 * i), O) || { fit: 0 }).fit < 0.85 * 24);
+  let even = 0, most = 0;
+  for (let t = 0; t < 200; t++) { const p = R.ownPulse(pts(() => (rand() - 0.5) * 800), O); if (p) most = Math.max(most, p.fit); if (p && p.fit >= 0.85 * 24) even++; }
+  check("notes scattered ±400 ms never pass for even", even === 0, { even, most });
+  const swing = R.ownPulse(pts((i) => (i % 2 ? 330 : 0)), O); // long–short 8ths: ⅔ + ⅓
+  check("nor do swung 8ths", !swing || swing.fit < 0.85 * 24, swing);
+  const t0 = Date.now(); R.ownPulse(Array.from({ length: 200 }, (_, i) => ({ at: i / 2, ms: -30 * i })), O);
+  check("200 notes in under a second", Date.now() - t0 < 1000, Date.now() - t0);
+}
+
+// ---------- How many clicks, and the ladder ----------
+{
+  const N = b16.notes, T3 = [{ at: 0, beats: 1 / 3 }, { at: 1 / 3, beats: 1 / 3 }, { at: 2 / 3, beats: 1 / 3 }];
+  check("16ths up to ♩=60, then 8ths", R.finest(N, 30) === 4 && R.finest(N, 60) === 4 && R.finest(N, 61) === 2 && R.finest(N, 120) === 2);
+  check("no 16ths across triplets", R.finest(T3, 40) === 2);
+  // runs: [passed, share on the click, own tempo] in a row, each at what the ladder says
+  const go = (lad, runs, o = {}) => runs.reduce((l, [passed, share, ownBpm]) => R.ladder(l, { bpm: l.bpm, clicks: l.clicks, passed, share, ownBpm, tier: 1, notes: N, ...o }), lad);
+  const at = (l) => `${l.clicks}@${l.bpm} ${l.move}`, from = (clicks, bpm) => ({ clicks, bpm, passes: 0, fails: 0 }); // as saved before there were 16ths
+  const YES = [true, 1], OFFPITCH = [false, 0.95], EVEN = [true, 0.4, 31], LOST = [false, 0.4];
+  check("3 with the click: every other click goes", at(go(from(4, 30), [YES, YES, YES])) === "2@30 fewer" && at(go(from(2, 30), [YES, YES, YES])) === "1@30 fewer");
+  check("even when the pitch wasn't clean", at(go(from(4, 30), [OFFPITCH, OFFPITCH, OFFPITCH])) === "2@30 fewer", go(from(4, 30), [OFFPITCH, OFFPITCH, OFFPITCH]));
+  check("2 off the click: more clicks", at(go(from(1, 30), [LOST, LOST])) === "2@30 more" && at(go(from(2, 30), [EVEN, EVEN])) === "4@30 more");
+  check("3 passes on beats: faster", at(go(from(1, 50), [YES, YES, YES])) === "1@53 faster");
+  check("even but off the click still gets faster, once there are no more clicks to add", at(go(from(4, 30), [EVEN, EVEN, EVEN])) === "4@32 faster");
+  check("not when it was even but slower than the click", go(from(4, 40), [[true, 0.4, 37], [true, 0.4, 37], [true, 0.4, 37]]).bpm === 40);
+  check("its best is the tempo it was really played at", go(from(4, 40), [[true, 0.4, 37]]).best === 37 && go(from(4, 40), [[true, 0.4, 43]]).best === 40);
+  check("2 misses with nothing to add: slower", at(go(from(4, 50), [LOST, LOST])) === "4@46 slower" && at(go(from(2, 90), [LOST, LOST])) === "2@83 slower");
+  check("30 is the floor, and it says so", at(go(from(4, 30), [LOST, LOST])) === "4@30 floor");
+  check("past ♩=60 the 16ths go", at(go(from(4, 60), [[true, 0.4, 62], [true, 0.4, 62], [true, 0.4, 62]])) === "2@64 faster");
+  check("a run at another tempo starts the count again", go({ ...from(4, 30), stay: 2 }, [YES], { bpm: 34 }).stay === 1);
+  check("🥇 for the goal tempo needs the click, on beats only", go(from(1, 60), [YES], { tier: 3 }).gold === 60 && go(from(1, 60), [EVEN], { tier: 3 }).gold === undefined && go(from(2, 60), [YES], { tier: 3 }).gold === undefined);
+  const e = R.lanes(N, { total: 12, bar: 4, clicks: 4, label: (x) => x.label }).svg;
+  check("the count under the notes: 1 e & a", (e.match(/>e<\/text>/g) || []).length === 12 && (e.match(/>a<\/text>/g) || []).length === 12 && (e.match(/>&amp;<\/text>/g) || []).length === 12);
+  const rep = R.report(run(b16, exact(b16, (x) => ({ start: x.at / 1.04, sound: x.beats / 1.04 }))).summary, 4);
+  check("report: the beat they kept", rep.clicksPerBeat === 4 && rep.ownBeat.pctFaster === 4 && rep.ownBeat.notesOnIt === b16.notes.length && rep.notesOnClick < 8, rep);
+}
+
 console.log(fails ? `${fails} failed` : "all pass");
 process.exit(fails ? 1 : 0);
