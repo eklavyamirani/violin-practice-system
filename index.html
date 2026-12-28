@@ -193,6 +193,20 @@ main { max-width: 1280px; margin: 0 auto; padding: 1rem; }
 .staff .sn.ok path { fill: var(--good); }
 .staff .sn.near path { fill: var(--near); }
 .staff .sn.bad path { fill: var(--bad); }
+.staff .sn.ok .st { stroke: var(--good); } .staff .sn.near .st { stroke: var(--near); } .staff .sn.bad .st { stroke: var(--bad); }
+/* Results of a rhythm run: what was played, under the notes as written */
+.yours { margin-bottom: .5rem; }
+.yours .staffbody { cursor: pointer; }
+.yours .yhead div { height: 19px; font-size: .72rem; line-height: 19px; color: var(--muted); padding-left: 4px; }
+.yours .yrow { position: relative; height: 19px; font-size: .74rem; line-height: 19px; font-variant-numeric: tabular-nums; }
+.yours .yrow > * { position: absolute; transform: translateX(-50%); white-space: nowrap; font: inherit; font-weight: 600; }
+.yours .yrow button { background: none; border: 0; padding: 0 3px; color: var(--ink); }
+.yours .yrow .ok { color: var(--good); } .yours .yrow .near { color: var(--near); } .yours .yrow .bad { color: var(--bad); font-weight: 800; } .yours .yrow .none { color: var(--muted); }
+.yours .sn.cur .col { fill: var(--accent); opacity: .22; }
+.yplay { display: flex; flex-wrap: wrap; gap: .5rem; align-items: center; margin-bottom: .4rem; }
+.yplay .btn { padding: .45rem .8rem; }
+.ysay { margin: 0 0 .3rem; font-size: .86rem; min-height: 1.3em; }
+.more { margin-bottom: 1rem; } .more summary { cursor: pointer; font-weight: 600; font-size: .9rem; }
 .chip { min-width: 42px; text-align: center; padding: .3rem .45rem; border-radius: 8px; background: var(--panel-2); font-weight: 600; font-size: .88rem; border: 2px solid transparent; transition: background .2s; }
 .chip sub { font-size: .65em; opacity: .6; }
 .chip.cur { border-color: var(--accent); background: var(--panel); animation: pulse 1.2s infinite; }
@@ -800,6 +814,7 @@ window.addEventListener("error", (e) => {
 <script src="works.js"></script>
 <script src="score.js"></script>
 <script src="rhythm.js"></script>
+<script src="compare.js"></script>
 <script src="staff.js"></script>
 <script src="sync.js"></script>
 <script src="ear.js"></script>
@@ -994,7 +1009,7 @@ async function restartAudio() {
   if (!ctx) return;
   if (piece) stopPiece();
   if (run) stopRun();
-  tcal = null; calib = null; stopMetronome();
+  stopReplay(); tcal = null; calib = null; stopMetronome();
   if (micStream) micStream.getTracks().forEach((tr) => tr.stop());
   const old = ctx;
   ctx = null; micStream = null; droneNodes = null; noiseBuf = null; frames = []; smooth = null;
@@ -1280,7 +1295,7 @@ function startRun(seq) {
   const s = DB.settings, mode = modeOf(ex);
   if (mode === "tempo" && !ctx) { startAudio().then((ok) => ok && startRun(seq)); return; }
   if (piece) stopPiece();
-  stopHearing(); heard = null;
+  stopHearing(); stopReplay(); endTake(); heard = null;
   calib = null; // starting a drill cancels a tuning that's still waiting for the A
   const P = ex.path ? pathLevel(ex) : null; // path skills are judged against their level's windows, not the medal tiers
   run = { ex, seq: seq || (ex.hunt ? buildHunt() : ex.notes), idx: 0, mode, tier: P ? (P.level === "learning" ? 1 : 2) : s.tier, tol: P ? P.L.window : TIERS[s.tier].tol,
@@ -1290,7 +1305,8 @@ function startRun(seq) {
     const beatMs = 60000 / s.bpm, bar = ex.rhythm.bar, clicks = s.clicks;
     const first = startMetronome(s.bpm, bar + Math.ceil(ex.rhythm.total) + 1, bar, clicks);
     run.tempo = { bpm: s.bpm, per: 1, beatMs, slot: beatMs, bar, t0: first + bar * beatMs, lat: latencyMs(), outLat: outLatencyMs(), tolMs: timingTol(beatMs / 2, run.tier), counting: true, onTime: 0 };
-    run.rhythm = { clicks, frames: [], total: ex.rhythm.total, bar, holdFrac: HOLD_FRAC[run.tier] };
+    run.rhythm = { clicks, frames: [], total: ex.rhythm.total, bar, holdFrac: HOLD_FRAC[run.tier], zero: metro.startCtx + (bar * beatMs) / 1000 };
+    startTake(run);
     $("#beatDot").hidden = false;
   } else if (mode === "tempo") {
     const beatMs = 60000 / s.bpm, slot = beatMs / s.per, countIn = 4;
@@ -1309,7 +1325,7 @@ function startRun(seq) {
 
 function stopRun() {
   markActivity();
-  run = null;
+  run = null; endTake();
   stopMetronome(); $("#beatDot").hidden = true;
   $("#startBtn").textContent = "▶ Start"; $("#stopBtn").hidden = true; $("#hearBtn").hidden = !exById(DB.selected).rhythm;
   $("#holdArc").style.strokeDashoffset = 414.7;
@@ -1456,6 +1472,7 @@ function rhythmStep(t) {
 }
 function finishRhythm() {
   const T = run.tempo, R = run.rhythm;
+  R.take = endTake(T, R);
   const sc = Rhythm.score(run.seq, PieceIO.segment(R.frames, { minNoteMs: 70 }), { t0: T.t0, beatMs: T.beatMs, lat: T.lat, tol: run.tol, tolMs: T.tolMs, holdFrac: R.holdFrac, total: R.total });
   R.summary = sc.summary;
   run.results = sc.notes;
@@ -1628,6 +1645,120 @@ function stopHearing() {
   $("#hearBtn").textContent = "🔊 Hear it";
 }
 
+// ---------- Your run, played back ----------
+// The microphone's samples during a rhythm run, so the results can play it next to the written rhythm. Kept in memory
+// until the next run and nowhere else: recordings never leave the device (DECISIONS.md, 2026-12-21).
+let take = null, replay = null;
+const HEARD_MS = 20; // the part of the run's latency (latencyMs) that is the pitch detector's own, so not in the recording
+async function startTake(r) {
+  const c = ctx;
+  if (!c.audioWorklet || !window.AudioWorkletNode) return;
+  try { if (earTapCtx !== c) { await c.audioWorklet.addModule("ear-tap.js"); earTapCtx = c; } } catch (e) { return; }
+  if (run !== r || ctx !== c || take) return; // stopped or restarted while the recorder loaded
+  const node = new AudioWorkletNode(c, "fc-tap", { numberOfInputs: 1, numberOfOutputs: 1, outputChannelCount: [1], processorOptions: { stamp: true } });
+  const mute = c.createGain(), chunks = [], input = inputNode;
+  mute.gain.value = 0;
+  input.connect(node); node.connect(mute).connect(c.destination); // Safari only runs nodes that lead to the speakers
+  node.port.onmessage = (e) => { if (e.data.x) chunks.push(e.data); };
+  take = { c, node, mute, input, chunks };
+}
+// Stops recording. With the run's tempo and rhythm: → { buf, zero (s into buf of the first downbeat, as heard), gain }, or null
+function endTake(T, R) {
+  const k = take;
+  if (!k) return null;
+  take = null;
+  k.node.port.onmessage = null;
+  try { k.input.disconnect(k.node); } catch (e) {}
+  try { k.node.disconnect(); k.mute.disconnect(); } catch (e) {}
+  if (!T || !k.chunks.length) return null;
+  const zero = R.zero + (T.lat - HEARD_MS) / 1000, lead = 0.4, x = Compare.cut(k.chunks, k.c.sampleRate, zero - lead, zero + (R.total * T.beatMs) / 1000 + 0.4);
+  const buf = k.c.createBuffer(1, x.length, k.c.sampleRate);
+  buf.copyToChannel(x, 0);
+  return { buf, zero: lead, gain: Compare.gain(x) };
+}
+// which: "yours", "written" or "both", with the click; or a note's number: yours, then the written one, without it
+function startReplay(r, which) {
+  const again = replay && replay.which === which;
+  stopReplay();
+  if (again && typeof which === "string") return; // the same button again stops it
+  const c = earAudio(), T = r.tempo, R = r.rhythm, K = R.take, beatS = T.beatMs / 1000, nodes = [];
+  const mine = (at, from, dur) => { // from: s after the first downbeat
+    const src = c.createBufferSource(), g = c.createGain(), start = Math.max(0, K.zero + from), end = at + dur;
+    src.buffer = K.buf; src.connect(g).connect(c.destination);
+    g.gain.setValueAtTime(0, at); g.gain.linearRampToValueAtTime(K.gain, at + 0.01); g.gain.setValueAtTime(K.gain, end - 0.03); g.gain.linearRampToValueAtTime(0, end);
+    src.start(at, start, dur); nodes.push(src);
+  };
+  const written = (it, at, dur) => nodes.push(sustain(c, midiFreq(it.midi), at, dur));
+  let t0, end, now;
+  if (typeof which === "number") {
+    const x = r.results[which], long = Math.min(1.5, x.item.beats * beatS), own = K && x.onBeat !== null ? Math.max(0.25, Math.min(1.5, x.heldBeats * beatS)) : 0;
+    t0 = c.currentTime + 0.05; end = t0;
+    if (own) { mine(t0, Math.max(-K.zero, x.onBeat * beatS - 0.03), own + 0.05); end += own + 0.2; }
+    written(x.item, end, Math.max(0.4, long)); end += Math.max(0.4, long);
+    now = () => which;
+  } else {
+    startMetronome(T.bpm, Math.ceil(R.total), R.bar, 1, c);
+    t0 = metro.startCtx; end = t0 + R.total * beatS + 0.3;
+    if (which !== "written") mine(t0 - 0.25, -0.25, R.total * beatS + 0.5);
+    if (which !== "yours") r.seq.forEach((it) => written(it, t0 + it.at * beatS, it.beats * beatS));
+    now = () => { const b = (c.currentTime - t0) / beatS; let i = -1; while (i + 1 < r.seq.length && r.seq[i + 1].at <= b) i++; return i; };
+  }
+  heard = r.ex.id; // listening isn't playing: hands-free start waits for the button, as after Hear it
+  suppressUntil = performance.now() + (end - c.currentTime) * 1000 + 200; // don't let the app hear itself
+  replay = { which, nodes, at: -1 };
+  const me = replay, step = () => {
+    if (replay !== me) return;
+    if (c.currentTime >= end || c.state === "closed" || $("#results").hidden) return stopReplay();
+    const i = now();
+    if (i !== me.at) { me.at = i; markYours(i, typeof which === "string"); }
+    requestAnimationFrame(step);
+  };
+  step();
+  markYoursButtons();
+}
+function stopReplay() {
+  if (!replay) return;
+  const p = replay;
+  replay = null; suppressUntil = 0;
+  p.nodes.forEach((n) => { try { n.stop(); } catch (e) {} });
+  if (typeof p.which === "string") stopMetronome();
+  markYours(-1); markYoursButtons();
+}
+const YPLAY = { yours: "Your run", written: "As written", both: "Both together" };
+function markYoursButtons() { document.querySelectorAll("#resultsBox [data-yplay]").forEach((b) => (b.textContent = `${replay && replay.which === b.dataset.yplay ? "■" : "▶"} ${YPLAY[b.dataset.yplay]}`)); }
+function markYours(i, follow) {
+  document.querySelectorAll("#yoursBody .sn").forEach((g) => g.classList.toggle("cur", +g.dataset.i === i));
+  const body = $("#yoursBody"), el = i >= 0 && body && body.querySelector(`button[data-i="${i}"]`);
+  if (!el || !follow) return;
+  const left = Math.max(0, parseFloat(el.style.left) - body.clientWidth * 0.4);
+  if (Math.abs(body.scrollLeft - left) > 4) body.scrollTo({ left, behavior: "smooth" });
+}
+// The written notes with what was played under each: how far off in pitch and in time, and a long note's length if it was cut short
+function yoursHTML(r) {
+  const cells = Compare.cells(r.results, { tol: r.tol, tolMs: r.tempo.tolMs, name: noteName });
+  const S = Staff.render(r.seq, { sigAcc: staffSig(r.ex), rhythm: { bar: r.rhythm.bar, total: r.rhythm.total } });
+  const at = (i) => `style="left:${S.x(i).toFixed(1)}px"`, row = (f) => `<div class="yrow" style="width:${S.width}px">${cells.map(f).join("")}</div>`;
+  const val = (k) => row((c, i) => (c[k] ? `<span class="${c[k].cls}" ${at(i)}>${c[k].text}</span>` : "")), held = cells.some((c) => c.held);
+  return `<h3>Yours against the page</h3>
+    <div class="yplay">${(r.rhythm.take ? ["yours", "written", "both"] : ["written"]).map((k) => `<button class="btn ghost" data-yplay="${k}">▶ ${YPLAY[k]}</button>`).join("")}</div>
+    <div class="staff yours"><div class="staffhead">${S.head}<div class="yhead"><div>Note</div><div>Pitch ¢</div><div>Time ms</div>${held ? "<div>Held</div>" : ""}</div></div>
+      <div class="staffbody" id="yoursBody">${S.body}${row((c, i) => `<button data-i="${i}" ${at(i)}>${c.label}</button>`)}${val("pitch")}${val("time")}${held ? val("held") : ""}</div></div>
+    <p class="ysay" id="yoursSay">Tap a note to hear ${r.rhythm.take ? "yours, then the written one" : "it"}.</p>
+    <p class="muted small">↑ sharp, ↓ flat. ← early, → late. Your target: ±${r.tol}¢ and ±${r.tempo.tolMs} ms.${r.rhythm.take ? "" : " This browser couldn't record the run, so there's nothing of yours to play."}</p>`;
+}
+function bindYours(r) {
+  const body = $("#yoursBody"), cells = Compare.cells(r.results, { tol: r.tol, tolMs: r.tempo.tolMs, name: noteName });
+  body.querySelectorAll(".sn").forEach((g) => { const c = cells[+g.dataset.i]; g.classList.add([c.pitch, c.time, c.held].some((v) => v && v.cls === "bad") ? "bad" : r.results[+g.dataset.i].ok ? "ok" : "near"); });
+  document.querySelectorAll("#resultsBox [data-yplay]").forEach((b) => (b.onclick = () => startReplay(r, b.dataset.yplay)));
+  body.onclick = (e) => { // the note under the finger, or the nearest one
+    const hit = e.target.closest("button[data-i]"), x = e.clientX - body.getBoundingClientRect().left + body.scrollLeft;
+    const near = [...body.querySelectorAll("button[data-i]")].reduce((a, b) => (Math.abs(parseFloat(b.style.left) - x) < Math.abs(parseFloat(a.style.left) - x) ? b : a));
+    const i = +(hit || near).dataset.i;
+    $("#yoursSay").textContent = cells[i].say;
+    startReplay(r, i);
+  };
+}
+
 // ---------- Hands-free start ----------
 // Play and hold a drill's first note to start it, so the violin stays up between runs. It first waits for a moment
 // without any start note, so the last note of a run (often the tonic it starts on) ringing on doesn't restart it.
@@ -1651,8 +1782,8 @@ function hfAssign(order) {
 }
 // What playing a note would start right now: Again / Next / Move on on the results, else the selected drill
 function hfCands() {
-  if (!DB.settings.handsFree || run || fix || calib || tcal || piece || hearing || !$("#tab-practice").classList.contains("active")) return null;
-  if (!$("#results").hidden) return hfResults;
+  if (!DB.settings.handsFree || run || fix || calib || tcal || piece || hearing || replay || !$("#tab-practice").classList.contains("active")) return null;
+  if (!$("#results").hidden) return heard === DB.selected ? null : hfResults; // played it back: they may be trying it out
   const ex = exById(DB.selected);
   if (!ex || heard === ex.id) return null; // just listened to it: they may be trying it out
   if (!hfIdle || hfIdle.ex !== ex) hfIdle = { ex, list: [hfCand(ex, "start", startRun)] };
@@ -1902,7 +2033,7 @@ function rhythmTips(r) {
 // The written rhythm against what was played, and how long each kind of note lasted
 function rhythmResults(r, res) {
   const s = r.rhythm.summary, lanes = Rhythm.lanes(r.seq, { total: r.rhythm.total, bar: r.rhythm.bar, clicks: r.rhythm.clicks, results: res, label: (e) => e.label });
-  let h = `<h3>Rhythm: written (top) and played (bottom)</h3>${lanes.svg}<p class="muted small">The bottom bar runs from where you started the note for as long as it sounded. Green: clean. Amber: rhythm right, pitch off. Red: early, late or cut short.</p>`;
+  let h = `<h3>Rhythm in bars: written (top) and played (bottom)</h3>${lanes.svg}<p class="muted small">The bottom bar runs from where you started the note for as long as it sounded. Green: clean. Amber: rhythm right, pitch off. Red: early, late or cut short.</p>`;
   if (s.values.length) {
     const max = Math.max(...s.values.map((v) => Math.max(v.beats, v.lasted)));
     h += `<h3>How long each kind of note lasted</h3><table class="lens"><tr><th>Note</th><th>Written</th><th>You played</th><th></th></tr>${s.values.map((v) => {
@@ -2646,9 +2777,7 @@ function showResults(o) {
     ${untuned ? `<p class="versus">🎻 An open string was off, so some of this score is the tuning. <button class="txtbtn" data-tune>Check my tuning</button></p>` : ""}
     <div class="hf" id="hfRes" hidden></div>
     ${path ? pathResultsBody(path) : ""}
-    ${r.rhythm ? rhythmResults(r, res) : ""}
-    <h3>${r.rhythm ? "Intonation of each note" : "First landing of each note"}</h3>
-    ${pitchChart}
+    ${r.rhythm ? `${yoursHTML(r)}<details class="more"><summary>More: the rhythm in bars, note lengths, intonation</summary>${rhythmResults(r, res)}<h3>Intonation of each note</h3>${pitchChart}</details>` : `<h3>First landing of each note</h3>${pitchChart}`}
     ${timingChart ? `<h3>Timing of each note (vs the click)</h3>${timingChart}` : ""}
     <h3>Coach's notes</h3>
     <ul class="tips">${tips.map((t) => `<li>${t}</li>`).join("")}</ul>
@@ -2661,6 +2790,7 @@ function showResults(o) {
       ${moveOn ? `<button class="btn ${passed ? "" : "ghost"}" id="rMove" title="Next up keeps this drill until it reaches its medal. This skips ahead; it comes back later.">Move on: ${escapeHTML(moveLabel(moveOn))}</button>` : ""}
     </div>`;
   $("#results").hidden = false;
+  if (r.rhythm) bindYours(r);
   $("#rClose").onclick = () => { $("#results").hidden = true; renderIdle(); buildPath(); buildBoard(); };
   $("#rAgain").onclick = () => startRun();
   if (stepOn) $("#rStep").onclick = () => { $("#results").hidden = true; workAct(stepOn.act); };

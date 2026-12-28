@@ -122,6 +122,7 @@
         out.push(`<b>${cap(name)} are too short:</b> the next note came after ${fmt1(worst.lasted)} beats instead of ${fmtBeats(worst.beats)}. You're moving on early. Count every click inside the note and move on only on the click after its last beat.`);
       else if (worst.held < worst.beats * holdFrac)
         out.push(`<b>${cap(name)} fade out early:</b> they sounded for ${fmt1(worst.held)} of ${fmtBeats(worst.beats)} beats. The next note waited, but the sound stopped. Keep the bow moving to the very end: use a slower bow so it lasts, and change bow right on the click.`);
+      else if (worst.cutShort) out.push(`<b>${worst.cutShort} of ${worst.n} ${name} ${worst.cutShort > 1 ? "were" : "was"} cut short.</b> The rest lasted. Keep the bow moving to the end of each one.`);
       else out.push(`✓ ${cap(name)} held for their full length (${fmt1(worst.held)} of ${fmtBeats(worst.beats)} beats).`);
     }
     // Long notes shrinking next to short ones: each length as a share of what it should be

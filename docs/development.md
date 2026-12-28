@@ -31,6 +31,8 @@ Then open http://localhost:8765 and allow microphone access. Chrome and Safari b
 - `node demo/test/piece-home.mjs` runs My piece end to end: the search link, opening a score file, the session's steps, a reload, deleting, and a piece arriving with a sync. `--shots <dir>` saves the screens.
 - `node demo/test/recordings.mjs` runs kept piece recordings end to end: two performances recorded, a reload, ▶ on a kept one, Then and now, and deleting. `--shots <dir>` saves the report.
 - `node test/staff.test.js` checks the treble staff: note placement, key signatures for every kind of key, accidentals (including courtesy accidentals) and ledger lines; and rhythm drills as sheet music: which note values and ties a length is written with, rests, beams, bar lines, accidentals by the bar, and that every rhythm pack can be written out.
+- `node test/compare.test.js` checks what goes under each note in a rhythm run's results (every failed note shows why), and cutting its recording to the first downbeat.
+- `node demo/test/yours.mjs` runs a rhythm drill's results end to end with scripted audio: the numbers under each note, the recording lined up with the written rhythm, playing it back, hands-free start waiting after it, and a browser that can't record. `--shots <dir>` saves the screens; `--url` tests another build.
 - `node demo/test/hear-it.mjs` runs a rhythm drill before it's played, end to end with scripted audio: the notation, Hear it with the microphone off (it sounds, and the microphone stays off), and hands-free start waiting after it. `--shots <dir>` saves the screens; `--url` tests another build.
 - `cd mcp && npm ci && npm test` checks Claude's connector: every tool on a fixture built with the app's own modules (`add_drills` adds and replaces by title like the app's Import, and saves nothing if any drill is invalid), and the HTTP server with a stand-in Pocket ID (tokens for another resource, another issuer, expired, or from someone outside the allowed group are refused before anything is read). With `TEST_DATABASE_URL` set to a database that has `db/migrations` applied, it also checks that the server reads and writes only the caller's own row, cannot write in a read, and redoes an added drill when a device saved in between.
 - `node test/curriculum.test.js` checks the Path graph (every skill can be fingered, prerequisites come first, keys need the positions claimed), its drills in both directions, the run metrics, and how skills progress.
@@ -58,7 +60,8 @@ It runs the app with its own sync and Claude's connector on this machine, on mad
 - `score.js`: reads MusicXML, `.mxl` and MIDI files into a piece: notes, passages, fingerings
 - `curriculum.js`: Path mode (skill graph, drills per skill and direction, run metrics and pass criteria, tempo, mastery and review, what to practise next)
 - `ear.js`: Ear tab (stages, questions, grading, the adaptive cents ladder, medals; which-string notes, questions and medals)
-- `ear-tap.js`: AudioWorklet that passes the mic's samples to the Ear tab's recorder
+- `ear-tap.js`: AudioWorklet that passes the mic's samples to the Ear tab's recorder and to a rhythm run's
+- `compare.js`: a rhythm run next to the page: the pitch, time and length under each note, and its recording cut to the first downbeat
 - `scales.js`: scale spelling, position fingerings (including open strings), finger patterns and scale-run routing through the chosen positions
 - `landing.js`: where a finger touched down, slides into a note and corrections while it's held, and Place mode tries
 - `context.js`: intonation by context (up vs down, after shifts, after frame changes), for the coach's notes, the practice log and the Piece tab
