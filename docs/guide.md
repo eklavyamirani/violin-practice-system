@@ -14,6 +14,14 @@ The steps tick off from what you played today, so leaving and coming back is fin
 
 Below it, the piece passage by passage: **new**, **working on it**, or **clean** (every drill in it has a medal), with the fastest tempo it passed at. Nothing is locked and nothing counts down. **Record a run-through** opens the Piece tab with the piece's name and key filled in. Scales stay in Free practice and Path.
 
+**Play several passages together…** joins passages into a bigger part. Tap the ones you want; they play in the piece's order, as one run with one count-in.
+
+- Music that comes back is there every time it comes (bars 1–4 and again at 19–22), so you can play straight through it.
+- Where one passage ends with the next one's pickup, it's played once. Passages that don't follow each other start on the next bar line, after rests.
+- It starts at the tempo of your slowest passage in it. The part has its own medals and tempo; a passage only turns **clean** when you play it on its own.
+- The results say how each passage went, and offer the weakest one on its own.
+- All of a part has to be in one metre, and at most 400 notes.
+
 ### Adding a piece, without photographs
 
 On **My drills → Add a piece**:
@@ -23,7 +31,7 @@ On **My drills → Add a piece**:
 - **Open a score file:** MusicXML (`.musicxml`, `.xml`, `.mxl`) or MIDI (`.mid`). MuseScore, Sibelius, Finale and Dorico all export MusicXML. Choose the part, the bars, how long a passage is and which positions to use. The file stays on your device.
 - **From a PDF:** a PDF is a picture of the page, so the app can't read it. Attach it to a chat with Claude and ask for the piece. With the connector Claude adds it itself; without it, use **Copy piece format for Claude** and paste the answer back. A PDF or scan of the part you own works the same way.
 
-What the score reader does: one voice, the top note of a chord, ties joined. Fingerings in the file are used; the rest are the app's suggestion, staying in a position and shifting at rests and open strings where it can, so check them against your part. Slurs in a MusicXML file are read; up- and down-bows, repeats and grace notes aren't. In 3/8 and 6/8 a beat is an 8th. MIDI has no spelling or written rhythm, so those are worked out from the key and the nearest 16th or triplet. A passage it can't write as a drill (a note off the violin, an unusual tuplet) is left out and named. Drills start at 60% of the score's tempo.
+What the score reader does: one voice, the top note of a chord, ties joined. Fingerings in the file are used; the rest are the app's suggestion, staying in a position and shifting at rests and open strings where it can, so check them against your part. A pickup at the very start is kept; later passages are cut at bar lines. Slurs in a MusicXML file are read; up- and down-bows, repeats and grace notes aren't. In 3/8 and 6/8 a beat is an 8th. MIDI has no spelling or written rhythm, so those are worked out from the key and the nearest 16th or triplet. A passage it can't write as a drill (a note off the violin, an unusual tuplet) is left out and named. Drills start at 60% of the score's tempo.
 
 ## Path
 
@@ -103,6 +111,7 @@ Fix repetitions are kept apart from your progress: they never change the note hi
 A drill whose notes have lengths (`beats`) is a rhythm drill. It's for practising the rhythm of a passage from a piece: dotted rhythms, long notes, repeated notes and rests.
 
 - It is always played with the metronome. After one bar of count-in, a playhead moves over the written rhythm, with the count underneath ("1 & 2 &", or "1 e & a" with clicks on 16ths). In 3/8 and 6/8 a beat is an 8th: the count goes to 3 or 6, and the tempo is in 8ths (♪=60).
+- A passage that starts before the bar line has its **pickup** there: you come in during the count-in bar, so an 8th comes on "4 &". The big number counts that bar 1 2 3 4.
 - **🔊 Hear it** plays the passage with the click first, each note lasting its full written length. It only plays: the microphone stays off if it was off. Afterwards you can try the notes out as often as you like; hands-free start waits until you press **Start** (or pick another drill), so nothing is scored by accident.
 - The same pitch may repeat. The app hears a repeated note as a dip in loudness, so each one needs its own bow or a small stop in the bow (as in a hooked bowing).
 - After the run, the whole recording is lined up with the written rhythm. Each note is scored on pitch, on when it starts (±60–120 ms, depending on tempo and medal level) and, for notes of 1½ beats or more, on how long it sounds (80 / 85 / 90% of its length at 🥉 / 🥈 / 🥇).

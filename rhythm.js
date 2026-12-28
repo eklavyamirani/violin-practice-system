@@ -137,7 +137,8 @@
     const { t0, beatMs, lat = 0, tol = 25, tolMs = 100, holdFrac = 0.85 } = o;
     const total = o.total !== undefined ? o.total : Math.max(...exp.map((e) => e.at + e.beats));
     const beatOf = (d) => (d.t - lat - t0) / beatMs;
-    const heard = det.filter((d) => beatOf(d) > -0.75 && beatOf(d) < total + 0.5);
+    const start = Math.min(0, ...exp.map((e) => e.at)); // a pickup starts before the first downbeat
+    const heard = det.filter((d) => beatOf(d) > start - 0.75 && beatOf(d) < total + 0.5);
     const match = align(exp, heard, beatOf);
     const judge = (x) => Object.assign(x, { onTime: Math.abs(x.timing) <= tolMs, held: x.beats < LONG - EPS || x.heldBeats >= holdFrac * x.beats });
     const notes = exp.map((e, k) => {
@@ -201,7 +202,7 @@
   const pct = (x) => `${Math.round(x * 100)}%`;
   // Where a note is in the drill, as it's counted: bar 2, “3 &”
   const SYL = [[0, ""], [0.25, " e"], [0.5, " &"], [0.75, " a"]];
-  const place = (at, bar) => { const b = at % bar, w = Math.floor(b + EPS), f = SYL.find(([x]) => Math.abs(b - w - x) < 0.01); return `bar ${Math.floor(at / bar + EPS) + 1}, “${w + 1}${f ? f[1] : ""}”`; };
+  const place = (at, bar) => { const b = ((at % bar) + bar) % bar, w = Math.floor(b + EPS), f = SYL.find(([x]) => Math.abs(b - w - x) < 0.01); return `${at < -EPS ? "the pickup" : `bar ${Math.floor(at / bar + EPS) + 1}`}, “${w + 1}${f ? f[1] : ""}”`; };
   // How the run sat against the click: with it, or even on a beat of its own
   function clickTips(s, o) {
     const p = s.pulse, n = s.count, out = [];
@@ -262,25 +263,28 @@
 
   // Written rhythm (top lane) and, after a run, what was played (bottom lane: from where the note started, for as
   // long as it sounded), one row per few bars, with the count underneath.
-  // o: total, bar, clicks (per beat: 2 = show the “&”s, 4 = “e & a”), results (score().notes), cur (index to outline), label(item), unit
+  // o: total, bar, pickup (beats before the first bar line), clicks (per beat: 2 = show the “&”s, 4 = “e & a”), results (score().notes), cur (index to outline), label(item), unit
   function lanes(exp, o) {
     const W = 660, L = 8, RH = o.results ? 70 : 52, bars = Math.max(1, Math.ceil(o.total / o.bar - EPS));
-    const perRow = o.bar * Math.min(4, bars), rows = Math.ceil(o.total / perRow - EPS), pw = (W - 2 * L) / perRow;
-    const at = (b) => { const r = Math.min(rows - 1, Math.floor(b / perRow + EPS)); return { r, x: L + (b - r * perRow) * pw }; };
+    const perRow = o.bar * Math.min(4, bars), rows = Math.max(1, Math.ceil(o.total / perRow - EPS));
+    // A pickup goes left of the first row's first bar line; the other rows leave that room empty, so the bars line up
+    const lead = o.pickup || 0, pw = (W - 2 * L) / (perRow + lead), px = (b, r) => L + (b - r * perRow + lead) * pw, rowOf = (b) => Math.max(0, Math.floor(b / perRow + EPS));
+    const at = (b) => { const r = Math.min(rows - 1, rowOf(b)); return { r, x: px(b, r) }; };
     // A span of beats, split where it runs over the end of a row
     const spans = (b0, b1) => {
       const out = [];
-      for (let b = b0; b < b1 - EPS;) { const r = Math.floor(b / perRow + EPS), end = Math.min(b1, (r + 1) * perRow); out.push({ r, x: L + (b - r * perRow) * pw, w: (end - b) * pw }); b = end; }
+      for (let b = b0; b < b1 - EPS;) { const r = rowOf(b), end = Math.min(b1, (r + 1) * perRow); out.push({ r, x: px(b, r), w: (end - b) * pw }); b = end; }
       return out;
     };
     const inHalves = (b) => Math.abs(b * 2 - Math.round(b * 2)) < EPS;
     let h = "";
     for (let r = 0; r < rows; r++) {
       const y = r * RH, n = Math.min(perRow, o.total - r * perRow);
-      for (let b = 0; b <= n + EPS; b += 1 / (o.clicks || 1)) {
-        const x = L + b * pw, whole = Math.abs(b - Math.round(b)) < EPS, down = whole && Math.round(b) % o.bar === 0;
+      const per = o.clicks || 1;
+      for (let b = r ? 0 : -Math.floor(lead * per + EPS) / per; b <= n + EPS; b += 1 / per) {
+        const x = px(b, 0), whole = Math.abs(b - Math.round(b)) < EPS, down = whole && Math.round(b) % o.bar === 0;
         h += `<line x1="${x}" x2="${x}" y1="${y + 2}" y2="${y + RH - 16}" stroke="var(--${down ? "muted" : "line"})" stroke-width="${down ? 1.2 : whole ? 0.8 : inHalves(b) ? 0.5 : 0.3}"${whole ? "" : ' stroke-dasharray="2 3"'}/>`;
-        if (b < n - EPS) h += `<text x="${x + 3}" y="${y + RH - 5}" font-size="${whole ? 10 : o.clicks === 4 ? 7.5 : 9}" fill="var(--muted)">${whole ? (Math.round(b) % o.bar) + 1 : inHalves(b) ? "&amp;" : b % 1 < 0.5 ? "e" : "a"}</text>`;
+        if (b < n - EPS) h += `<text x="${x + 3}" y="${y + RH - 5}" font-size="${whole ? 10 : o.clicks === 4 ? 7.5 : 9}" fill="var(--muted)">${whole ? (Math.round(b + o.bar) % o.bar) + 1 : inHalves(b) ? "&amp;" : (b + o.bar) % 1 < 0.5 ? "e" : "a"}</text>`;
       }
     }
     exp.forEach((e, k) => {
@@ -294,13 +298,13 @@
       if (!res || res.onBeat === null) return;
       const color = res.ok ? "var(--good)" : res.onTime && res.wrong === null && res.held ? "var(--near)" : "var(--bad)";
       const title = `${o.label(e)}: started ${res.clickMs > 0 ? "+" : ""}${res.clickMs.toFixed(0)} ms from the click, sounded ${fmt1(res.sounded)} of ${fmtBeats(e.beats)} beats${res.wrong !== null ? " (wrong note)" : ""}`;
-      const start = Math.max(0, res.onBeat), end = Math.min(o.total, res.onBeat + res.sounded);
+      const start = Math.max(-lead, res.onBeat), end = Math.min(o.total, res.onBeat + res.sounded);
       for (const s of spans(start, end)) h += `<rect x="${s.x}" y="${s.r * RH + 30}" width="${Math.max(2, s.w)}" height="14" rx="3" fill="${color}" opacity=".85"><title>${title}</title></rect>`;
       const p = at(start);
       h += `<line x1="${p.x}" x2="${p.x}" y1="${p.r * RH + 27}" y2="${p.r * RH + 47}" stroke="${color}" stroke-width="2"/>`;
     });
     h += `<line id="rhHead" x1="0" x2="0" y1="0" y2="0" stroke="var(--accent)" stroke-width="2.5" opacity="0"/>`;
-    const head = (b) => { const p = at(Math.max(0, Math.min(o.total, b))); return { x: p.x, y1: p.r * RH, y2: p.r * RH + RH - 16 }; };
+    const head = (b) => { const p = at(Math.max(-lead, Math.min(o.total, b))); return { x: p.x, y1: p.r * RH, y2: p.r * RH + RH - 16 }; };
     return { svg: `<svg class="rhythmChart" viewBox="0 0 ${W} ${rows * RH}" aria-label="Written rhythm${o.results ? " and what you played" : ""}">${h}</svg>`, head };
   }
 

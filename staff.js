@@ -83,6 +83,7 @@
   // shows: a quarter, or three 8ths in 3/8 and 6/8
   const metre = ({ bar, unit = 4 }) => { const U = (QUARTER * 4) / unit; return { U, B: bar * U, g: unit === 8 && bar % 3 === 0 ? 18 : QUARTER }; };
   const twelfths = (beats, U) => Math.round(beats * U);
+  const inBar = (p, B) => ((p % B) + B) % B; // a pickup's places are below 0
 
   // A note of length L starting at p in its bar → the lengths of the tied notes it's written as (usually one), or null
   // when it can't be written with these values. A note that starts off the group (g) and runs over it is split there, so
@@ -118,10 +119,10 @@
    */
   function notate(items, rhythm) {
     const { U, B, g } = metre(rhythm), els = [];
-    let t = 0;
+    let t = -twelfths(rhythm.pickup || 0, U); // a pickup is a short bar before the first one
     const fill = (from, to, i) => {
       for (let p = from; p < to;) {
-        const end = Math.min(to, (Math.floor(p / B) + 1) * B), ls = i === null ? restLengths(p % B, end - p, B, g) : noteLengths(p % B, end - p, g);
+        const end = Math.min(to, (Math.floor(p / B) + 1) * B), ls = i === null ? restLengths(inBar(p, B), end - p, B, g) : noteLengths(inBar(p, B), end - p, g);
         if (!ls) return false;
         for (const len of ls) { els.push({ i, at: p, len, tie: i !== null && p + len < to }); p += len; }
       }
@@ -140,7 +141,7 @@
     const out = [];
     els.forEach((e, k) => {
       if (!keep(e)) return;
-      const g = out[out.length - 1], beat = Math.floor(e.at / B) * 100 + Math.floor((e.at % B) / G8);
+      const g = out[out.length - 1], beat = Math.floor(e.at / B) * 100 + Math.floor(inBar(e.at, B) / G8);
       if (g && g.end === k && g.beat === beat) { g.els.push(e); g.end = k + 1; } else out.push({ beat, els: [e], end: k + 1 });
     });
     return out.map((g) => g.els);
@@ -187,7 +188,7 @@
     let x = 14;
     for (const e of els) {
       const first = e.i !== null && !seen.has(e.i), whole = e.i === null && e.at % B === 0 && e.len === B;
-      if (e.at > 0 && e.at % B === 0) { bars.push(x + 1); x += 13; }
+      if (e !== els[0] && e.at % B === 0) { bars.push(x + 1); x += 13; }
       e.first = first; e.V = whole ? { v: 1 } : VALUE[e.len];
       e.x0 = x;
       if (first) { seen.add(e.i); if (ps[e.i] && accs[e.i] !== null) x += G[accs[e.i]].w * K + 1; }
@@ -290,7 +291,7 @@
   }
 
   // { head: clef, key and time signature SVG, body: notes SVG, x: centre of note i in the body, width, height } (sizes in CSS px)
-  // opts: sigAcc (the key signature); rhythm ({ bar, total, unit }, for notes with at and beats): written out as sheet music
+  // opts: sigAcc (the key signature); rhythm ({ bar, total, unit, pickup }, for notes with at and beats): written out as sheet music
   function render(items, opts = {}) {
     const els = opts.rhythm ? notate(items, opts.rhythm) : null;
     if (els) return renderRhythm(items, els, opts);

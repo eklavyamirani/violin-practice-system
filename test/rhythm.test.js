@@ -38,11 +38,28 @@ check("0.333 snaps to a triplet", Math.abs(rest.notes[2].beats - 1 / 3) < 1e-12,
 const norm = D.parseImport(JSON.stringify({ title: "pickup", beatsPerBar: 3, notes: [{ rest: 1 }, n("A4", "A", 0, 1), n("A4", "A", 0, 1)] })).drills[0];
 check("normalize keeps beats, rests, beatsPerBar", norm.notes[0].rest === 1 && norm.notes[1].beats === 1 && norm.beatsPerBar === 3, norm);
 check("repeated pitches allowed in rhythm drills", D.parseImport(JSON.stringify(norm)).errors.length === 0);
+// A pickup comes before the first bar line: its places are below 0, so everything after it counts from the downbeat
+const upJson = { title: "up", pickup: 0.5, notes: [n("A4", "A", 0, 0.5), n("D5", "A", 3, 1, 1), n("D5", "A", 3, 2.5, 1), n("E5", "E", 0, 0.5)] };
+const upImp = D.parseImport(JSON.stringify(upJson)), up = D.toExercise(upImp.drills[0]);
+check("pickup: starts before the downbeat", upImp.errors.length + upImp.warnings.length === 0 && upImp.drills[0].pickup === 0.5 && up.notes.map((x) => x.at).join() === "-0.5,0,1,3.5" && up.rhythm.total === 4 && up.rhythm.pickup === 0.5 && up.frame.includes("1 bar "), up);
+check("no pickup: 0", rest.rhythm.pickup === 0 && rest.notes[0].at === 3, rest.rhythm);
+check("pickup that doesn't end on a note: a warning", /first downbeat/.test(D.parseImport(JSON.stringify({ ...upJson, pickup: 0.75 })).warnings.join()));
+{
+  const beatMs = 1000, t0 = 4000, det = up.notes.map((x) => ({ t: t0 + 40 + x.at * beatMs, dur: x.beats * beatMs - 60, midi: x.midi, cents: 2 }));
+  const s = R.score(up.notes, det, { t0, beatMs, lat: 40, tol: 25, tolMs: 100, total: 4 });
+  check("pickup: heard in the count-in and on time", s.notes.every((x) => x.ok) && Math.abs(s.notes[0].onBeat + 0.5) < 1e-9, s.notes.map((x) => [x.onBeat, x.ok]));
+  const early = R.score(up.notes, det.map((d, i) => (i ? d : { ...d, t: d.t - 600 })), { t0, beatMs, lat: 40, tol: 25, tolMs: 100, total: 4 });
+  check("pickup: 600 ms early is early, not missing", early.notes[0].onTime === false && early.notes[0].missed === false, early.notes[0]);
+  const L = R.lanes(up.notes, { total: 4, bar: 4, pickup: 0.5, clicks: 2, label: (e) => e.label, results: s.notes }), plain = R.lanes(up.notes.slice(1), { total: 4, bar: 4, clicks: 2, label: (e) => e.label });
+  check("lanes: the pickup sits left of the first bar line, on “4 &”", L.head(-0.5).x === 8 && L.head(0).x > 60 && plain.head(0).x === 8 && /&amp;<\/text><line[^>]*><text[^>]*>1<\/text>/.test(L.svg), [L.head(-0.5), L.head(0)]);
+}
 const bad = (drill, needle) => { const r = D.parseImport(JSON.stringify(drill)); check(`error mentions ${needle}`, r.errors.some((m) => m.includes(needle)), r.errors); };
 bad({ title: "x", notes: [n("A4", "A", 0, 1), { note: "D5", string: "A", finger: 3, position: 1 }] }, "every note needs beats");
 bad({ title: "x", notes: [n("A4", "A", 0, 0.2), n("D5", "A", 3, 1, 1)] }, ".beats");
 bad({ title: "x", upAndBack: true, notes: [n("A4", "A", 0, 1), n("D5", "A", 3, 1, 1)] }, ".upAndBack");
 bad({ title: "x", notes: [{ rest: 1 }, n("A4", "A", 0, 1)] }, "at least 2 notes besides the rests");
+bad({ ...upJson, pickup: 4 }, ".pickup");
+bad({ ...upJson, pickup: "1" }, ".pickup");
 bad({ title: "x", notes: [{ rest: 9 }, n("A4", "A", 0, 1), n("A4", "A", 0, 1)] }, ".rest");
 check("plain drills still reject repeated pitches", D.parseImport(JSON.stringify({ title: "x", notes: [{ note: "A4", string: "A", finger: 0 }, { note: "A4", string: "A", finger: 0 }] })).errors.length === 1);
 const docs = D.FORMAT_DOC.split("Rhythm example")[1].split("## Example")[0].split("Two bars of 6/8").map((t) => D.parseImport(t));
