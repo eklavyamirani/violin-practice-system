@@ -282,5 +282,80 @@ f = F.start({ kind: "progression", target: C5, from: B4c, tol: 15, t: 0 });
 r = playJudged(f, [{ midi: 71, c: 0, ms: 500 }, { midi: 72, c: -25, to: 3, ms: 700 }, rest()]);
 check("judged progression across a shift: settles in tune = clean", repsOf(r).length === 1 && repsOf(r)[0].ok && Math.round(repsOf(r)[0].cents) === 3, repsOf(r));
 
+// ---------- Fix my hand frame ----------
+{
+  // D string, 1st position, D major: E F♯ G A. A scale fingering made up here stands in for Scales.fingering
+  const A4d = it("A4D", 69, { finger: "4" }), F4 = it("F4D", 65, { finger: "2" }), KEY = { 1: E4, 2: Fs4, 3: G4, 4: A4d }, nat = (f) => KEY[f];
+  const names = (a) => a && a.map((x) => x.key).join(" ");
+  check("frame: fingers 1-4 around the note, from the key", names(F.frameOf(G4, [G4, Fs4], nat)) === "E4D F#4D G4D A4D", F.frameOf(G4, [G4, Fs4], nat));
+  check("frame: an accidental the drill uses replaces the key's note", names(F.frameOf(G4, [F4, G4, F4, Fs4], nat)) === "E4D F4D G4D A4D");
+  check("frame: the note itself always stays in it", names(F.frameOf(F4, [Fs4, Fs4, F4], nat)) === "E4D F4D G4D A4D");
+  check("frame: other strings and positions don't count", names(F.frameOf(G4, [it("C5A", 72, { string: "A", finger: "2" }), it("G4D3", 67, { finger: "2", pos: 3 })], nat)) === "E4D F#4D G4D A4D");
+  check("frame: none for an open string or a stretched 4th finger", F.frameOf(D4, seq, nat) === null && F.frameOf(it("B4D", 71, { finger: "4x" }), seq, nat) === null);
+  check("frame: none when two fingers share a pitch", F.frameOf(G4, [it("G4Dx", 67, { finger: "2" })], nat) === null);
+
+  const FR = [E4, Fs4, G4, A4d], judge = (c, tol = 25) => F.judgeFrame(c, FR, tol);
+  let j = judge([0, 2, 33, 10]);
+  check("gaps: err is how much wider than it should be", j.gaps.map((g) => g.err).join() === "2,31,-23" && j.gaps.map((g) => g.step).join() === "2,1,2", j.gaps);
+  check("gaps: the finger that's out is the one to move", !j.ok && j.worst.lo === 1 && j.worst.hi === 2 && j.move === 2, j);
+  j = judge([-30, 0, 2, 1]);
+  check("gaps: also when it's the lower finger", !j.ok && j.worst.lo === 0 && j.move === 0, j);
+  j = judge([-30, -28, -32, -29]);
+  check("gaps right, whole hand flat: not clean, and no finger to blame", !j.ok && j.worst === null && j.move === null && Math.round(j.hand) === -30, j);
+  check("clean: 24¢ gaps at Bronze, not at Silver", judge([0, 24, 0, 24]).ok && !judge([0, 24, 0, 24], 15).ok);
+
+  check("orders: every finger once, never the scale", F.ORDERS.every((o) => [...o].sort().join() === "1,2,3,4" && o.join() !== "1,2,3,4" && o.join() !== "4,3,2,1") && new Set(F.ORDERS.map(String)).size === F.ORDERS.length);
+  const moves = new Set(F.ORDERS.flatMap((o) => o.slice(1).map((x, i) => `${o[i]}${x}`)));
+  check("orders: together they cover every move from finger to finger", moves.size === 12, [...moves]);
+
+  // off: ¢ per finger. One try in the fix's current order, then a stop
+  const tryIt = (f, off, ms = 600) => [...f.steps.map((x) => note(x.midi, off[+x.finger - 1], ms)), rest()];
+  const go = (o = {}) => F.startFrame({ frame: FR, target: G4, tol: 25, avg: 20, ...o });
+  f = go();
+  const first = f.steps.map((x) => x.finger).join("");
+  r = play(f, tryIt(f, [0, 2, 33, 10]));
+  check("a wide half step is one miss, told finger by finger", repsOf(r).length === 1 && !repsOf(r)[0].ok && r.ev.filter((e) => e.type === "note").length === 3 && JSON.stringify(f.reps[0]) === JSON.stringify({ c: 33, ok: false, f: [0, 2, 33, 10] }), f.reps);
+  check("after a miss the same order again", f.steps.map((x) => x.finger).join("") === first && f.landed.length === 0);
+  r = play(f, tryIt(f, [0, 2, 5, 3]), r.t);
+  check("clean: counted, and a new order", f.count === 1 && f.reps[1].ok && f.steps.map((x) => x.finger).join("") !== first);
+  for (let k = 0; k < 2; k++) r = play(f, tryIt(f, [0, 2, 5, 3]), r.t);
+  check("three clean: a set, then the break", f.sets === 1 && f.phase === "break");
+  r = play(f, [rest(F.BREAK_MS + 500)], r.t);
+  for (let k = 0; k < 3; k++) r = play(f, tryIt(f, [0, 2, 8, 3]), r.t);
+  check("two sets: done", f.phase === "done" && F.clean(f) === 6 && F.misses(f) === 1);
+  check("the gap that was worst at first, then and now", JSON.stringify(F.frameChange(f)) === JSON.stringify({ lo: 1, hi: 2, first: 31, last: 6 }), F.frameChange(f));
+  const rec = F.record(f, 5, (m) => `n${m}`);
+  check("log: the kind, the frame, every finger; no approach note", rec.kind === "frame" && rec.frame.join() === "n64,n66,n67,n69" && rec.reps[0].f.join() === "0,2,33,10" && rec.from === undefined && rec.key === "G4D" && rec.done, rec);
+
+  f = go(); // 2 4 1 3
+  r = play(f, [note(66), note(67), note(69)]);
+  check("another finger out of order: starts over, not a miss", f.reps.length === 0 && r.ev.map((e) => e.type).join() === "note,order" && f.step === 0 && f.phase === "quiet", r.ev);
+  r = play(f, [rest(), ...tryIt(f, [0, 0, 0, 0])], r.t);
+  check("and the next try counts", f.reps.length === 1 && f.reps[0].ok);
+  f = go();
+  r = play(f, [note(67), note(62), rest(), ...tryIt(f, [0, 0, 0, 0])]);
+  check("anything before the first note isn't part of the try", f.reps.length === 1 && f.reps[0].ok && r.ev.every((e) => e.type !== "order"), r.ev);
+  f = go();
+  r = play(f, [note(66), rest(900), note(69), rest(900), note(64), rest(900), note(67), rest()]);
+  check("a stop between the notes is fine", f.reps.length === 1 && f.reps[0].ok, f.reps);
+  f = go();
+  r = play(f, [note(66), note(69), rest(F.PAUSE_MS + 200)]);
+  check("two seconds of silence in the middle drops the try", f.reps.length === 0 && f.step === 0 && f.phase === "play" && r.ev.some((e) => e.type === "pause"));
+  f = go();
+  r = play(f, [note(66), note(69), note(64), note(67, 80), rest()]);
+  check("a finger past the next note's half-way mark: a miss, with that note", f.reps.length === 1 && !f.reps[0].ok && f.reps[0].wrong === 68 && f.last.at === G4, f.reps);
+  check("the screen: the note to play, and the last one while it rings", F.showing(go(), null).it === Fs4 && (() => { const x = go(); play(x, tryIt(x, [0, 0, 0, 0]).slice(0, 4)); return F.showing(x, 67).it === G4 && F.showing(x, 67).held && F.showing(x, null).it === x.steps[0]; })());
+  // The landing to score comes from the app (where the finger touched down), not from the steady pitch
+  f = go(); let t = 0; const asked = [];
+  for (const x of f.steps) for (let e = 0; e < 600; e += 20, t += 20) F.step(f, t, e >= 220 ? x.midi : null, true, (cur, prev, dev) => { asked.push([cur.finger, prev && prev.finger, dev]); return cur === G4 ? 40 : 0; });
+  check("scored by the app's landing, asked once a note", asked.length === 4 && asked[1].join() === "4,2,0" && f.reps[0].f.join() === "0,0,40,0" && !f.reps[0].ok, { asked, reps: f.reps });
+
+  // From a run's landings: the gap to work on
+  const run = (o) => Object.entries(o).flatMap(([k, cs]) => cs.map((cents) => ({ item: { E: E4, F: Fs4, G: G4, A: A4d, D: D4 }[k], cents })));
+  let g = F.frameGap(run({ E: [0, 2], F: [3, 5], G: [36, 38], A: [12, 10], D: [-40, -40] }), 25);
+  check("run: the widest gap, and the finger to fix", g && g.lo === Fs4 && g.hi === G4 && g.err === 33 && g.it === G4 && g.n === 2, g);
+  check("run: none inside the tolerance, or from a single landing", F.frameGap(run({ F: [0, 0], G: [20, 20] }), 25) === null && F.frameGap(run({ F: [0, 0], G: [40] }), 25) === null && F.frameGap(run({ F: [0, null], G: [40, 40] }), 25) === null);
+}
+
 console.log(fails ? `${fails} failed` : "fix: all passed");
 process.exit(fails ? 1 : 0);

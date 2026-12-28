@@ -121,6 +121,8 @@ check("howToRead explains fixes when there are some", /fixes: Fix this note/.tes
 const fw = L.build(tl, "7", { now: NOW, fixes });
 check("fixes over 7 days, oldest first, with the approach note", fw.fixes.length === 2 && fw.fixes[0].from === "E4", fw.fixes);
 check("fixes say how many clean in a row a set took (3 for fixes logged before the setting)", fw.fixes[0].cleanInARow === 5 && fw.fixes[1].cleanInARow === 3 && /cleanInARow/.test(fw.howToRead), fw.fixes.map((x) => x.cleanInARow));
+const ff = L.build(tl, "7", { now: NOW, fixes: [{ t: NOW - D, key: "G4D", note: "G4", string: "D", finger: "3", pos: 1, kind: "frame", frame: ["E4", "F#4", "G4", "A4"], tol: 25, set: 3, watchAvg: 20, clean: 1, misses: 1, done: false, reps: [{ c: 31, ok: false, f: [0, 2, 31, 8] }, { c: 5, ok: true, f: [0, 2, 5, 8] }] }] }).fixes[0];
+check("a hand frame fix: its notes, and every finger of every try", ff.kind === "frame" && ff.frame.join() === "E4,F#4,G4,A4" && ff.reps[0].fingerCents.join() === "0,2,31,8" && ff.reps[0].cents === 31, ff);
 check("no fixes: no section", L.build(tl, "7", { now: NOW }).fixes === undefined);
 
 // Output: valid JSON, leaf objects on one line
