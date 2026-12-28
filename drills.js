@@ -38,7 +38,8 @@
     }
   }
 
-  function validateDrill(d, where) {
+  // limits: a part joined from several passages (works.js) may be longer than a drill
+  function validateDrill(d, where, limits = LIMITS) {
     const errors = [], warnings = [];
     const err = (path, msg) => errors.push(`${where}${path}: ${msg}`);
     const warn = (path, msg) => warnings.push(`${where}${path}: ${msg}`);
@@ -56,12 +57,15 @@
     if (d.bpm !== undefined && (!Number.isInteger(d.bpm) || d.bpm < 30 || d.bpm > 200)) err(".bpm", "a whole number from 30 to 200 (beats per minute).");
     if (d.notesPerBeat !== undefined && (!Number.isInteger(d.notesPerBeat) || d.notesPerBeat < 1 || d.notesPerBeat > 4)) err(".notesPerBeat", "1, 2, 3 or 4.");
     if (!Array.isArray(d.notes) || d.notes.length < 2) { err(".notes", "required, a list of at least 2 notes."); return { errors, warnings }; }
-    if (d.notes.length > LIMITS.notes) err(".notes", `at most ${LIMITS.notes} notes; use "repeat" to loop a shorter pattern.`);
+    if (d.notes.length > limits.notes) err(".notes", `at most ${limits.notes} notes; use "repeat" to loop a shorter pattern.`);
     // A drill with note lengths is a rhythm drill: played to the click, and the same pitch may repeat
     const rhythmic = d.notes.some((n) => n && typeof n === "object" && (n.beats !== undefined || n.rest !== undefined));
     if (d.beatsPerBar !== undefined && (!Number.isInteger(d.beatsPerBar) || d.beatsPerBar < 2 || d.beatsPerBar > 6)) err(".beatsPerBar", "a whole number from 2 to 6.");
     if (d.beatUnit !== undefined && d.beatUnit !== 4 && d.beatUnit !== 8) err(".beatUnit", "4 (a beat is a quarter) or 8 (a beat is an 8th, for 3/8 and 6/8).");
     if (d.beatUnit !== undefined && !rhythmic) warn(".beatUnit", "ignored: only a drill whose notes have beats is written in a metre.");
+    const bar = d.beatsPerBar || 4;
+    if (d.pickup !== undefined && !(okBeats(d.pickup) && d.pickup < bar)) err(".pickup", `how many beats come before the first bar line: from 0.25 to less than a bar (${bar}); got ${JSON.stringify(d.pickup)}.`);
+    if (d.pickup !== undefined && !rhythmic) warn(".pickup", "ignored: only a drill whose notes have beats has bar lines.");
     if (rhythmic && d.upAndBack) err(".upAndBack", "can't be used when notes have beats: a rhythm doesn't run backwards. Write the notes out instead.");
     if (rhythmic && d.notesPerBeat !== undefined) warn(".notesPerBeat", "ignored when notes have beats.");
 
@@ -124,12 +128,16 @@
     const base = seq, once = base.length;
     for (let r = 1; r < repeat; r++) seq = seq.concat(base);
     if (rhythmic) {
-      // Lay the notes out in time: each gets its start (in beats from the first downbeat); rests only move time on
-      let at = 0;
+      // Lay the notes out in time: each gets its start (in beats from the first downbeat, so a pickup's are below 0);
+      // rests only move time on
+      const pickup = d.pickup === undefined ? 0 : snapBeats(d.pickup);
+      let at = -pickup, lead = -pickup;
+      for (const x of items) { if (lead > -1e-6) break; lead += x.rest || x.beats; }
+      if (lead > 1e-6) warn(".pickup", `${pickup} beats, but no note starts on the first downbeat after it. Check the lengths of the first notes.`);
       const timed = [];
       for (const x of seq) { if (!x.rest) timed.push({ ...x, at }); at += x.rest || x.beats; }
-      if (timed.length > LIMITS.expanded) err("", `expands to ${timed.length} notes with repeat; keep it to ${LIMITS.expanded}.`);
-      return { errors, warnings, seq: timed, rhythm: { total: at, bar: d.beatsPerBar || 4, unit: d.beatUnit || 4 } };
+      if (timed.length > limits.expanded) err("", `expands to ${timed.length} notes with repeat; keep it to ${limits.expanded}.`);
+      return { errors, warnings, seq: timed, rhythm: { total: at, bar, unit: d.beatUnit || 4, pickup } };
     }
     if (seq.length > LIMITS.expanded) err("", `expands to ${seq.length} notes with upAndBack/repeat; keep it to ${LIMITS.expanded}.`);
     for (let i = 1; i < seq.length; i++) {
@@ -174,6 +182,7 @@
     });
     if (d.beatsPerBar) out.beatsPerBar = d.beatsPerBar;
     if (d.beatUnit === 8) out.beatUnit = 8;
+    if (d.pickup) out.pickup = d.pickup;
     if (d.upAndBack) out.upAndBack = true;
     if (d.repeat && d.repeat > 1) out.repeat = d.repeat;
     if (d.bpm) out.bpm = d.bpm;
@@ -182,8 +191,8 @@
   }
 
   // A stored drill → the exercise shape the app practises
-  function toExercise(d) {
-    const { seq, rhythm } = validateDrill(d, "drill");
+  function toExercise(d, limits) {
+    const { seq, rhythm } = validateDrill(d, "drill", limits);
     const withFrom = seq.map((it, i) => (it.guide && i > 0 ? { ...it, from: seq[i - 1] } : it));
     const strings = ["G", "D", "A", "E"].filter((s) => seq.some((n) => n.string === s));
     const positions = [...new Set(seq.map((n) => n.pos).filter(Boolean))].sort((a, b) => a - b);
@@ -230,12 +239,13 @@ A drill is a JSON object. Paste it into the **My drills** tab (Import), or save 
 - notesPerBeat (optional, 1–4, default 1): how many notes fit in each click in Tempo mode.
 - beatsPerBar (optional, 2–6, default 4): for rhythm drills (below), where the bar lines and the accented click go.
 - beatUnit (optional, 4 or 8, default 4): for rhythm drills, the note that gets one beat. In 3/8 and 6/8 set 8 (with beatsPerBar 3 or 6): then beats and bpm count 8ths.
+- pickup (optional): for rhythm drills, how many beats of the first notes come before the first bar line, e.g. 0.5 for an 8th.
 
 ## Rhythm drills
 Give every note a length and the drill becomes a rhythm drill, for practising the rhythm of a passage from a piece:
 - beats (on every note): its written length in beats. 0.25 = 16th, 0.5 = 8th, 0.75 = dotted 8th, 1 = quarter, 1.5 = dotted quarter, 2 = half, 3 = dotted half, 4 = whole; triplet 8ths are 1/3 (0.333 is fine). With beatUnit 8 a beat is an 8th: 0.5 = 16th, 1 = 8th, 1.5 = dotted 8th, 2 = quarter, 3 = dotted quarter, 6 = dotted half.
 - Rests are entries of their own in "notes": {"rest": 0.5}. Write tied notes as one note with the combined length.
-- The drill starts on the first downbeat after a one-bar count-in. For a pickup, start with a rest.
+- The drill starts on the first downbeat after a one-bar count-in. A pickup (upbeat) goes first in "notes", with its length in "pickup": it's played in the last part of the count-in, so an 8th comes on “4 &”. Don't write rests before it.
 - The same pitch may repeat (repeated notes, hooked bowings). The app hears a repeat as a dip in loudness, so each repeated note needs its own bow or a small stop in the bow.
 - It is always played with the metronome, with extra clicks between the beats at a slow tempo that go away as the player stays with them. The player can listen to it first.
 - Each note is scored on pitch, on when it starts (against the click) and, for notes of 1½ beats or more, on how long it sounds.

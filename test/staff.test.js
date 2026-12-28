@@ -72,7 +72,17 @@ eq("triplets", written("A4:1/3 B4:1/3 C5:1/3 A4:2/3 B4:1/3 A4:2"), "8t 8t 8t 4t 
 eq("rests don't hide the beat", written("A4:.25 r:1.75 A4:1 r:1"), "16 r16 r8 r4 4 r4");
 eq("a rest inside a triplet", written("A4:1/3 r:1/3 B4:1/3 A4:3"), "8t r8t 8t 2.");
 eq("a whole bar's rest is one rest, in 3/4 too", [written("A4:4 r:4 A4:4"), written("A4:3 r:3 A4:3", 3)], ["1 r1 1", "2. r2. 2."]);
-eq("a pickup starts with the rests before it", written("r:3 A4:1 B4:4"), "r2 r4 4 1");
+eq("rests before a first note are written", written("r:3 A4:1 B4:4"), "r2 r4 4 1");
+{
+  // A pickup: a short bar before the first one, then bars as usual
+  const at = (list, from) => { let t = from; return list.map(([n, beats]) => { const x = { ...N(n), at: t, beats }; t += beats; return x; }); };
+  const up = at([["A4", 0.5], ["B4", 1], ["C5", 3], ["A4", 0.5], ["B4", 3.5]], -0.5), els = St.notate(up, { bar: 4, total: 8, pickup: 0.5 });
+  eq("a pickup is written as it is, without rests", els.map((e) => [e.at, NAMES[e.len], e.tie || false]), [[-6, "8", false], [0, "4", false], [12, "2.", false], [48, "8", false], [54, "8", true], [60, "2.", false]]);
+  const svg = St.render(up, { rhythm: { bar: 4, total: 8, pickup: 0.5 } }).body;
+  eq("its bar line comes right after it", (svg.match(/class="bl"/g) || []).length, 3); // after the pickup, after bar 1, and the thin one of the end
+  const two = St.notate(at([["A4", 0.5], ["B4", 0.5], ["C5", 4]], -1), { bar: 4, total: 4, pickup: 1 });
+  eq("two 8ths before the bar line are beamed", St.beams ? St.beams(two).length : 1, 1);
+}
 eq("a length that can't be written: null", St.notate([{ ...N("A4"), at: 0, beats: 5 / 12 }], { bar: 4, total: 5 / 12 }), null);
 // Whatever is written adds up to the drill, and never crosses a bar line
 for (const [txt, bar] of [["A4:2.5 B4:3.75 C5:.75 D5:1", 4], ["A4:1.5 B4:1.5 r:2.25 C5:.75", 3], ["A4:1/3 B4:5/3 C5:2 D5:1.75 r:.25", 2]]) {

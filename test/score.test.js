@@ -51,7 +51,10 @@ const accepted = (r, name) => { const v = W.parseImport(JSON.stringify(r.piece))
       note("G5", 1, `<tie type="stop"/>`) + note("A5", 1).replace("</note>", `${sl("stop")}</note>`) + note("B5", 0.5).replace("</note>", `${sl("start")}</note>`) + rest(0.5) + note("A5", 1)]))).piece)[0];
     check("slurs", bowed.notes.map((x) => (x.rest ? "r" : x.slur ? 1 : 0)).join("") === "111100r0", bowed.notes);
     const up = drillsOf(S.toPiece(S.readMusicXML(xml([`${attrs(1, 3, 4)}${note("D5", 1)}`, note("G5", 2) + note("A5", 1)], { first: 0 }))).piece)[0];
-    check("pickup: rests up to it", up.notes[0].rest === 2 && up.beatsPerBar === 3, up);
+    check("pickup: before the first bar line, no rests up to it", up.pickup === 1 && up.notes.length === 3 && up.beatsPerBar === 3, up);
+    const late = S.toPiece(S.readMusicXML(xml([`${attrs(1, 3, 4)}${rest(0.5)}${note("D5", 0.5)}`, note("G5", 2) + note("A5", 1)], { first: 0 })));
+    check("pickup: a rest at its start is left out", drillsOf(late.piece)[0].pickup === 0.5 && !drillsOf(late.piece)[0].notes[0].rest, drillsOf(late.piece)[0]);
+    accepted(late, "pickup");
     const fast = S.toPiece(S.readMusicXML(xml([`${attrs(0, 2, 4)}${note("A4", 0.125)}${note("B4", 0.125)}${note("C5", 0.75)}${note("D5", 1)}`])));
     check("32nds: 0.25 of a shorter beat", drillsOf(fast.piece)[0].notes[0].beats === 0.25 && drillsOf(fast.piece)[0].beatsPerBar === 4, drillsOf(fast.piece)[0]);
     accepted(fast, "32nds");

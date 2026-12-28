@@ -295,12 +295,12 @@
       while (g.length && !inBars([g[0]]).length) g.shift();
       while (g.length && !inBars([g[g.length - 1]]).length) g.pop();
       if (!g.length) return;
-      const notes = inBars(g), b = g[0], name = label(g), short1 = Math.max(0, (b.beats * 4) / b.unit - b.len); // a pickup starts late in its bar
+      const notes = inBars(g), b = g[0], name = label(g), short1 = Math.max(0, (b.beats * 4) / b.unit - b.len), up = g.length > 1 && short1 > EPS; // a short first bar is a pickup
       if (notes.length < 2) { if (notes.length) skipped.push({ bars: name, why: "only one note" }); return; }
       // A beat is a quarter, or an 8th in 6/8 and the like; shorter values than a 16th of that make the beat shorter still
       const compound = b.unit === 8 || b.unit === 16, base = b.unit === 16 ? 4 : compound ? 2 : 1;
       let unit = base, items = null;
-      for (const u of [base, base * 2, base * 4]) { items = lay(notes, b.start - (g.length > 1 ? short1 : 0), u); if (items) { unit = u; break; } }
+      for (const u of [base, base * 2, base * 4]) { items = lay(notes, up ? notes[0].start : b.start, u); if (items) { unit = u; break; } }
       if (!items) { skipped.push({ bars: name, why: "a rhythm the app can't time (longer than 8 beats or an unusual tuplet)" }); return; }
       if (items.length > MAX_NOTES) {
         if (g.length > 1) { const h = Math.ceil(g.length / 2); add(g.slice(0, h)); add(g.slice(h)); } else skipped.push({ bars: name, why: `more than ${MAX_NOTES} notes in one bar` });
@@ -310,10 +310,11 @@
       if (!fs) { skipped.push({ bars: name, why: "a note outside the violin's range" }); return; }
       let perBar = ((b.beats * 4) / b.unit) * unit;
       while (perBar > 6) perBar = perBar % 2 === 0 ? perBar / 2 : perBar % 3 === 0 ? perBar / 3 : 0;
+      const before = up ? tidy(((b.start + b.len - notes[0].start) * unit) % (Number.isInteger(perBar) && perBar >= 2 ? perBar : 4)) : 0;
       let k = 0;
       // Slower than written to begin with; the tempo ladder brings it up
       const bpm = Math.max(40, Math.min(120, Math.round((score.tempo || 90) * unit * 0.6)));
-      const drill = { format: "fingerboard-coach/drill@1", title: `${short} ${passages.length + 1} · bars ${name}`, key: keyOf(b), bpm, ...(Number.isInteger(perBar) && perBar >= 2 ? { beatsPerBar: perBar } : {}), ...(b.unit === 8 && unit === 2 && perBar >= 2 ? { beatUnit: 8 } : {}),
+      const drill = { format: "fingerboard-coach/drill@1", title: `${short} ${passages.length + 1} · bars ${name}`, key: keyOf(b), bpm, ...(Number.isInteger(perBar) && perBar >= 2 ? { beatsPerBar: perBar } : {}), ...(b.unit === 8 && unit === 2 && perBar >= 2 ? { beatUnit: 8 } : {}), ...(before > EPS ? { pickup: before } : {}),
         notes: items.map((x, i) => {
           if (x.rest) return { rest: x.rest };
           const f = fs[k++];

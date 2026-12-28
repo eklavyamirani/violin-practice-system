@@ -20,6 +20,22 @@ request of its own. Format:
 - Revisit if: <what would change the answer>
 ```
 
+## 2026-12-28 · Several passages can be played as one part
+- Decided by: the owner, on 2026-12-28: "When I practice passages, I want to be able to select multiple passages so I can play a bigger part together". How: an agent session, on the owner's behalf.
+- Decision: a part is put together from the passages' own drills each time it's opened, so it follows them when they change. Only the choice of passages is saved. Its runs, medals and tempo are its own; "clean" still means a passage passed on its own.
+- Decision: the choices are the places in the piece, not the passages. A passage's `bars` may list every place it comes ("1–4, 19–22"), so a page with repeats can be played through. When the bar numbers don't run through the piece, each passage is there once, in order.
+- Decision: a pickup the passage before already ends with is played once. Passages that don't follow each other start on the next bar line, after rests.
+- Rejected: marking every passage in a clean part as clean: 85% of a long part can hide one passage that isn't. Playing in the order of tapping: tapping 5–6 before 1–4 would play them backwards. Joining different metres: a drill, its click and its staff have one. A drill saved for every part: My drills would fill up with combinations.
+- Revisit if: the owner wants more than 400 notes (about two pages) in one run, or wants to play across a change of metre.
+
+## 2026-12-28 · A drill can start with a pickup
+- Decided by: the owner, on 2026-12-28: "The drills skip the pickup note and add the pickup note for the next drill into the current drill at the end", and then: "I dont mind the pickup note to be included in the end too. That ensures continuity". How: an agent session, on the owner's behalf.
+- Decision: `pickup`, an optional number of beats before the first bar line, still in version 1 of the drill format. The notes are placed before beat 0, so every count, bar line and score after them stays as it was. It's played in the last part of the count-in bar.
+- Decision: a passage starts with its own pickup and may still end with the next one's.
+- Decision: the count-in of a rhythm drill counts up (1 2 3 4) instead of down, or the pickup on "4 &" would come under a 1.
+- Rejected: rests up to the pickup, which is what the format asked for until now: a silent bar after the count-in, and a staff that doesn't look like the page. Working out pickups inside a score file: a file doesn't mark where phrases start, so only one at the very beginning is kept.
+- Revisit if: coming in during the count-in turns out to be hard at 30 BPM; then two bars of count-in.
+
 ## 2026-12-28 · Drills can be in 3/8 and 6/8, and can carry slurs
 - Decided by: the owner, on 2026-12-28: "We do need support for slurs", with two pages in 6/8 and 3/8 to add. Both were what the notation decision of the same day said to wait for. How: an agent session, on the owner's behalf.
 - Decision: two optional fields in the drill format, still version 1. `beatUnit: 8` on the drill makes a beat an 8th, for its lengths, its tempo and its clicks. `slur: true` on a note puts it in the same bow as the next one. Drills without them are read, drawn and scored exactly as before.

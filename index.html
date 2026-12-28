@@ -122,6 +122,13 @@ main { max-width: 1280px; margin: 0 auto; padding: 1rem; }
 .passage { display: flex; justify-content: space-between; gap: .5rem; font-size: .78rem; font-weight: 700; padding: .5rem .3rem .1rem; }
 .passage .st { font-weight: 400; color: var(--muted); white-space: nowrap; }
 .passage .st.clean { color: var(--good); }
+.places { display: grid; grid-template-columns: repeat(auto-fill, minmax(4.2rem, 1fr)); gap: .4rem; margin: .6rem 0; }
+.places button { min-height: 44px; padding: .2rem; border-radius: 10px; border: 2px solid var(--line); background: var(--panel-2); color: var(--ink); font: 600 .84rem inherit; font-family: inherit; font-variant-numeric: tabular-nums; cursor: pointer; }
+.places button.on { border-color: var(--accent); background: color-mix(in srgb, var(--accent) 18%, var(--panel)); }
+#workCard .go:disabled { opacity: .45; cursor: default; }
+.places button small { color: var(--good); font-weight: 700; }
+#workCard .more-parts { margin-top: .6rem; width: 100%; min-height: 40px; }
+.path.long { max-height: 15rem; overflow-y: auto; }
 #workAdd summary { cursor: pointer; padding: .4rem 0; }
 #scoreBox .cfgrow { flex-wrap: wrap; }
 #scoreBox { margin-top: .8rem; }
@@ -873,14 +880,14 @@ function applyConfig() {
   CFG = DB.cfg;
   CFG_KEY = Scales.cfgKey(CFG);
   if (isPath()) {
-    EXERCISES = C.NODES.flatMap((n) => C.DIRS.map((d) => C.drill(n, d))).concat(DB.custom.map(DrillIO.toExercise));
+    EXERCISES = C.NODES.flatMap((n) => C.DIRS.map((d) => C.drill(n, d))).concat(DB.custom.map((d) => DrillIO.toExercise(d)), partEx());
     // The stopped notes of every skill you can practise now, for the note map
     const spots = new Map();
     for (const n of C.NODES.filter((x) => C.unlocked(x, DB.path.states))) for (const it of C.drill(n, C.DIRS[0]).notes) if (it.pos) spots.set(it.key + it.finger + it.pos, it);
     ALL_FINGERINGS = [...spots.values()].sort((a, b) => a.midi - b.midi);
     if (!exById(DB.selected)) DB.selected = pathNextId();
   } else {
-    EXERCISES = Scales.buildDrills(CFG).concat(DB.custom.map(DrillIO.toExercise));
+    EXERCISES = Scales.buildDrills(CFG).concat(DB.custom.map((d) => DrillIO.toExercise(d)), partEx());
     ALL_FINGERINGS = exById("hunt").pool;
     if (!exById(DB.selected)) DB.selected = EXERCISES[0].id;
   }
@@ -1086,12 +1093,13 @@ function droneMidis() {
 // noise: it has no pitch, so the detector can't mistake it for a note.
 let metro = null, noiseBuf = null;
 // sub: clicks per beat (2 = on 8ths too, 4 = on 16ths too; the smaller, the quieter); c: the audio context it sounds in (Hear it has its own when the mic is off)
-function startMetronome(bpm, beats, bar = 4, sub = 1, c = ctx) {
+// lead: whole beats of clicks before the first downbeat, for a pickup that isn't counted in
+function startMetronome(bpm, beats, bar = 4, sub = 1, c = ctx, lead = 0) {
   stopMetronome();
-  const beatS = 60 / bpm, startCtx = c.currentTime + 0.3;
-  metro = { c, beatS, startCtx, next: 0, beats, bar, sub, timer: setInterval(metroTick, 25) };
+  const beatS = 60 / bpm, startCtx = c.currentTime + 0.3 + lead * beatS;
+  metro = { c, beatS, startCtx, next: -lead * sub, beats, bar, sub, timer: setInterval(metroTick, 25) };
   metroTick();
-  return performance.now() + (startCtx - c.currentTime) * 1000; // performance-clock time of the first click
+  return performance.now() + (startCtx - c.currentTime) * 1000; // performance-clock time of the first downbeat
 }
 function metroTick() {
   while (metro && metro.next < metro.beats * metro.sub && metro.startCtx + (metro.next * metro.beatS) / metro.sub < metro.c.currentTime + 0.15) {
@@ -1310,7 +1318,7 @@ function startRun(seq) {
     const beatMs = 60000 / s.bpm, bar = ex.rhythm.bar, clicks = clicksFor(ex);
     const first = startMetronome(s.bpm, bar + Math.ceil(ex.rhythm.total) + 1, bar, clicks);
     run.tempo = { bpm: s.bpm, per: 1, beatMs, slot: beatMs, bar, t0: first + bar * beatMs, lat: latencyMs(), outLat: outLatencyMs(), tolMs: timingTol((beatMs * ex.rhythm.unit) / 8, run.tier), counting: true, onTime: 0 };
-    run.rhythm = { clicks, frames: [], total: ex.rhythm.total, bar, unit: ex.rhythm.unit, holdFrac: HOLD_FRAC[run.tier], zero: metro.startCtx + (bar * beatMs) / 1000 };
+    run.rhythm = { clicks, frames: [], total: ex.rhythm.total, bar, unit: ex.rhythm.unit, pickup: ex.rhythm.pickup || 0, holdFrac: HOLD_FRAC[run.tier], zero: metro.startCtx + (bar * beatMs) / 1000 };
     startTake(run);
     $("#beatDot").hidden = false;
   } else if (mode === "tempo") {
@@ -1323,7 +1331,7 @@ function startRun(seq) {
   $("#startBtn").textContent = "↻ Restart"; $("#stopBtn").hidden = false; $("#hearBtn").hidden = true;
   buildPath(); buildBoard();
   newTarget(performance.now());
-  setMsg(ex.rhythm ? `🎵 ${beatSign(ex)}=${s.bpm}, clicks on ${Rhythm.clickName(run.rhythm.clicks, run.rhythm.unit)}. One bar counts you in; then play each note for its full length. You get the results at the end.`
+  setMsg(ex.rhythm ? `🎵 ${beatSign(ex)}=${s.bpm}, clicks on ${Rhythm.clickName(run.rhythm.clicks, run.rhythm.unit)}. ${ex.rhythm.pickup ? `One bar counts you in, and you come in before it's over: ${itemName(ex.notes[0])} is the pickup` : "One bar counts you in; then play each note for its full length"}. You get the results at the end.`
     : ex.path && (mode === "lock" || mode === "place") ? `${mode === "lock" ? "Lock-in: learn the notes" : "Place: stop, place each finger, then bow"}. Only Flow and Tempo runs count toward the path.` : mode === "lock" ? "Play the note and hold it in tune until the ring fills." : mode === "place" ? "Place: stop the bow, put the finger down, then play. Where it touches down is the score; if it's off, lift it and place it again, don't slide." : mode === "flow" ? "Flow: play through at your own pace. Each note is scored where it first lands."
     : `⏱ ${s.bpm} BPM, ${s.per} note${s.per > 1 ? "s" : ""} per beat. Four clicks count you in, then play each note on its beat.`);
 }
@@ -1670,7 +1678,7 @@ function endTake(T, R) {
   try { k.input.disconnect(k.node); } catch (e) {}
   try { k.node.disconnect(); k.mute.disconnect(); } catch (e) {}
   if (!T || !k.chunks.length) return null;
-  const zero = R.zero + (T.lat - HEARD_MS) / 1000, lead = 0.4, x = Compare.cut(k.chunks, k.c.sampleRate, zero - lead, zero + (R.total * T.beatMs) / 1000 + 0.4);
+  const zero = R.zero + (T.lat - HEARD_MS) / 1000, lead = 0.4 + (R.pickup * T.beatMs) / 1000, x = Compare.cut(k.chunks, k.c.sampleRate, zero - lead, zero + (R.total * T.beatMs) / 1000 + 0.4);
   const buf = k.c.createBuffer(1, x.length, k.c.sampleRate);
   buf.copyToChannel(x, 0);
   return { buf, zero: lead, gain: Compare.gain(x) };
@@ -1696,9 +1704,10 @@ function startReplay(r, which) {
     written(x.item, end, Math.max(0.4, long)); end += Math.max(0.4, long);
     now = () => which;
   } else {
-    startMetronome(T.bpm, Math.ceil(R.total), R.bar, 1, c);
+    const up = R.pickup * beatS;
+    startMetronome(T.bpm, Math.ceil(R.total), R.bar, 1, c, Math.ceil(R.pickup));
     t0 = metro.startCtx; end = t0 + R.total * beatS + 0.3;
-    if (which !== "written") mine(t0 - 0.25, -0.25, R.total * beatS + 0.5);
+    if (which !== "written") mine(t0 - up - 0.25, -up - 0.25, up + R.total * beatS + 0.5);
     if (which !== "yours") r.seq.forEach((it) => written(it, t0 + it.at * beatS, it.beats * beatS, it.slur));
     now = () => { const b = (c.currentTime - t0) / beatS; let i = -1; while (i + 1 < r.seq.length && r.seq[i + 1].at <= b) i++; return i; };
   }
@@ -1735,7 +1744,7 @@ function markYours(i, follow) {
 // The written notes with what was played under each: how far off in pitch and in time, and a long note's length if it was cut short
 function yoursHTML(r) {
   const cells = Compare.cells(r.results, { tol: r.tol, tolMs: r.tempo.tolMs, name: noteName });
-  const S = Staff.render(r.seq, { sigAcc: staffSig(r.ex), rhythm: { bar: r.rhythm.bar, total: r.rhythm.total, unit: r.rhythm.unit } });
+  const S = Staff.render(r.seq, { sigAcc: staffSig(r.ex), rhythm: r.rhythm });
   const at = (i) => `style="left:${S.x(i).toFixed(1)}px"`, row = (f) => `<div class="yrow" style="width:${S.width}px">${cells.map(f).join("")}</div>`;
   const val = (k) => row((c, i) => (c[k] ? `<span class="${c[k].cls}" ${at(i)}>${c[k].text}</span>` : "")), held = cells.some((c) => c.held);
   return `<h3>Yours against the page</h3>
@@ -2036,7 +2045,7 @@ function rhythmTips(r) {
 }
 // The written rhythm against what was played, and how long each kind of note lasted
 function rhythmResults(r, res) {
-  const s = r.rhythm.summary, lanes = Rhythm.lanes(r.seq, { total: r.rhythm.total, bar: r.rhythm.bar, clicks: r.rhythm.clicks, results: res, label: (e) => e.label, unit: r.rhythm.unit });
+  const s = r.rhythm.summary, lanes = Rhythm.lanes(r.seq, { total: r.rhythm.total, bar: r.rhythm.bar, clicks: r.rhythm.clicks, results: res, label: (e) => e.label, unit: r.rhythm.unit, pickup: r.rhythm.pickup });
   let h = `<h3>Rhythm in bars: written (top) and played (bottom)</h3>${lanes.svg}<p class="muted small">The bottom bar runs from where you started the note for as long as it sounded. Green: clean. Amber: rhythm right, pitch off. Red: early, late or cut short${s.pulse ? ", judged by the beat you kept; where the bars lean away from the ones above is how far that was from the click" : ""}.</p>`;
   if (s.values.length) {
     const max = Math.max(...s.values.map((v) => Math.max(v.beats, v.lasted)));
@@ -2411,7 +2420,7 @@ function render() {
     const bar = T.bar || 4;
     dot.classList.toggle("down", Math.round(since / T.beatMs) % bar === 0);
     if (run.rhythm) moveHead(since / T.beatMs);
-    if (since < 0) { T.counting = true; $("#bigNote").textContent = String(Math.min(bar, Math.ceil(-since / T.beatMs))); }
+    if (since < -(run.rhythm ? run.rhythm.pickup : 0) * T.beatMs) { T.counting = true; const left = Math.min(bar, Math.ceil(-since / T.beatMs)); $("#bigNote").textContent = String(run.rhythm ? bar + 1 - left : left); } // a written rhythm counts as in the bar: 1 2 3 4, so a pickup comes on “4 &”
     else if (T.counting) { T.counting = false; renderTarget(); }
   } else if (run && run.mode === "lock") $("#holdArc").style.strokeDashoffset = 414.7 * (1 - Math.min(1, run.st.hold / HOLD_MS));
   else if (run) $("#holdArc").style.strokeDashoffset = 414.7;
@@ -2448,15 +2457,21 @@ function renderStats(pop) {
 let LANES = null;
 function buildLanes() {
   const ex = run ? run.ex : exById(DB.selected);
-  LANES = Rhythm.lanes(run ? run.seq : ex.notes, { total: ex.rhythm.total, bar: ex.rhythm.bar, clicks: run ? run.rhythm.clicks : clicksFor(ex), cur: run ? run.idx : -1, label: (e) => (reading() ? "" : e.label), unit: ex.rhythm.unit });
+  LANES = Rhythm.lanes(run ? run.seq : ex.notes, { total: ex.rhythm.total, bar: ex.rhythm.bar, clicks: run ? run.rhythm.clicks : clicksFor(ex), cur: run ? run.idx : -1, label: (e) => (reading() ? "" : e.label), unit: ex.rhythm.unit, pickup: ex.rhythm.pickup });
   $("#path").innerHTML = LANES.svg;
+  $("#path").classList.toggle("long", ex.rhythm.total > 12 * ex.rhythm.bar);
 }
 function moveHead(beats) {
   const el = $("#rhHead");
   if (!el || !LANES) return;
   const h = LANES.head(beats);
   el.setAttribute("x1", h.x); el.setAttribute("x2", h.x); el.setAttribute("y1", h.y1); el.setAttribute("y2", h.y2);
-  el.setAttribute("opacity", beats >= 0 ? 1 : 0);
+  el.setAttribute("opacity", beats >= -(run.rhythm.pickup || 0) ? 1 : 0);
+  // A long part's rows scroll with it, one row of what's gone kept in view
+  const box = $("#path");
+  if (!box.classList.contains("long")) return;
+  const k = box.scrollWidth / 660, top = Math.max(0, (h.y1 - (h.y2 - h.y1) - 16) * k);
+  if (Math.abs(box.scrollTop - top) > 4) box.scrollTop = top;
 }
 
 // Path chips
@@ -2494,6 +2509,7 @@ function updateStaff() {
 }
 
 function buildPath() {
+  $("#path").classList.remove("long");
   $("#watchOut").hidden = true; // shown again by renderWatchOut for a plain note strip
   const ex0 = run ? run.ex : exById(DB.selected);
   buildStaff(run ? run.seq : ex0.hunt ? [] : ex0.notes);
@@ -2768,6 +2784,9 @@ function versusHTML(v, passed) {
   return `<p class="versus">${line}${spot}${tight}</p>`;
 }
 
+// How each passage of a joined part went
+const partScores = (part, res) => part.parts.map(({ pick, from, to }) => { const own = res.slice(from, to), ok = own.filter((x) => x.ok).length; return { pick, ok, n: own.length, share: own.length ? ok / own.length : 1 }; });
+
 // Results modal
 function showResults(o) {
   const { r, res, score, passed, medal, okN, avgAbs, path } = o;
@@ -2790,6 +2809,7 @@ function showResults(o) {
   // In a piece's session the way on is its next step (one spot, then the passage again); after the session, Next up as usual
   const ws = workSession(r.ex.id), stepOn = ws && ws.step > 1 && ws.step < 4 ? { act: ws.step === 2 ? "spot" : "play", label: ws.step === 2 ? workSpot(ws.P).label : "Play the passage again" } : null;
   const alt = !stepOn && !path && (!r.ex.custom || next.pack) && next.id === r.ex.id ? nextRec(r.ex.id) : null, moveOn = alt && alt.id !== r.ex.id ? alt : null;
+  const parts = r.ex.part ? partScores(r.ex.part, res) : null, weak = parts && parts.filter((p) => p.share < PASS).sort((a, b) => a.share - b.share)[0];
   const mt = path ? null : medalTip(r, passed, medal, next, moveOn);
   const vs = PracticeLog.compare(DB.log, DB.log[0]), versus = versusHTML(vs, passed), untuned = tuningOf(res).length > 0;
   if (mt) tips.push(mt);
@@ -2819,6 +2839,7 @@ function showResults(o) {
     ${untuned ? `<p class="versus">🎻 An open string was off, so some of this score is the tuning. <button class="txtbtn" data-tune>Check my tuning</button></p>` : ""}
     <div class="hf" id="hfRes" hidden></div>
     ${path ? pathResultsBody(path) : ""}
+    ${parts ? `<h3>Passage by passage</h3><table class="checks">${parts.map((p) => `<tr class="${p.share >= PASS ? "ok" : "bad"}"><td>${escapeHTML(p.pick.from ? `${p.pick.label} · ${p.pick.title}` : p.pick.label)}</td><td class="v">${p.ok}/${p.n} clean ${p.share >= PASS ? "✓" : "✗"}</td></tr>`).join("")}</table>` : ""}
     ${r.rhythm ? `${yoursHTML(r)}<details class="more"><summary>More: the rhythm in bars, note lengths, intonation</summary>${rhythmResults(r, res)}<h3>Intonation of each note</h3>${pitchChart}</details>` : `<h3>First landing of each note</h3>${pitchChart}`}
     ${timingChart ? `<h3>Timing of each note (vs the click)</h3>${timingChart}` : ""}
     <h3>Coach's notes</h3>
@@ -2828,7 +2849,7 @@ function showResults(o) {
       <button class="btn ghost" id="rClose">Close</button>
       <button class="btn ${moveOn && !passed ? "" : "ghost"}" id="rAgain">↻ Again${path || r.tempo ? "" : ` for ${TIERS[DB.settings.tier].icon}`}</button>
       ${path ? (next ? `<button class="btn" id="rNext">Next: ${escapeHTML(C.nodeName(C.BY_ID[next.nodeId]))} ${next.dir === "desc_asc" ? "⇣⇡" : "⇡⇣"}</button>` : "")
-        : stepOn ? `<button class="btn" id="rStep">Next: ${stepOn.label}</button>` : (!r.ex.custom || next.pack) && !recIsCurrent(next) ? `<button class="btn" id="rNext">Next: ${escapeHTML(recLabel(next))}</button>` : ""}
+        : weak ? `<button class="btn" id="rPart">${escapeHTML(Works.partName([weak.pick]))} on its own</button>` : stepOn ? `<button class="btn" id="rStep">Next: ${stepOn.label}</button>` : (!r.ex.custom || next.pack) && !recIsCurrent(next) ? `<button class="btn" id="rNext">Next: ${escapeHTML(recLabel(next))}</button>` : ""}
       ${moveOn ? `<button class="btn ${passed ? "" : "ghost"}" id="rMove" title="Next up keeps this drill until it reaches its medal. This skips ahead; it comes back later.">Move on: ${escapeHTML(moveLabel(moveOn))}</button>` : ""}
     </div>`;
   $("#results").hidden = false;
@@ -2836,6 +2857,7 @@ function showResults(o) {
   $("#rClose").onclick = () => { $("#results").hidden = true; renderIdle(); buildPath(); buildBoard(); };
   $("#rAgain").onclick = () => startRun();
   if (stepOn) $("#rStep").onclick = () => { $("#results").hidden = true; workAct(stepOn.act); };
+  if (weak) $("#rPart").onclick = () => { $("#results").hidden = true; partOpen = false; selectEx(Works.drillId(curWork().passages[weak.pick.passage].drills[0])); };
   $("#rReport").onclick = (e) => copyText(JSON.stringify(buildReport(recKey(r.ex.id)), null, 2), e.target);
   const nb = $("#rNext"), mb = $("#rMove");
   const goNext = (seq) => { if (path) selectEx(`n:${next.nodeId}@${next.dir}`); else applyRec(next); startRun(seq); };
@@ -2996,7 +3018,7 @@ const recLabel = (n) => `${exById(n.id).name} ${TIERS[n.tier].icon}${n.mode === 
 
 function renderNext() {
   const p = packOf(DB.selected);
-  $("#nextUp").hidden = isWork() && (!DB.works.length || !!(p && p.work)); // the session card says what's next
+  $("#nextUp").hidden = isWork() && (!DB.works.length || !!(p && p.work) || !!exById(DB.selected).part); // the session card says what's next
   if (p) return renderPackNext(p);
   if (isPath()) return renderPathNext();
   const n = nextRec(), ex = exById(n.id);
@@ -3038,7 +3060,7 @@ function renderPathList() {
     h += `</details>`;
   }
   $("#exList").innerHTML = h + mine.rest;
-  document.querySelectorAll("#exList [data-id]").forEach((b) => (b.onclick = () => { if (run) stopRun(); selectEx(b.dataset.id); }));
+  document.querySelectorAll("#exList [data-id]").forEach((b) => (b.onclick = () => { if (run) stopRun(); partOpen = false; selectEx(b.dataset.id); }));
 }
 
 // Drill packs on the practice page: each pack's drills in order, like a stage of the path, with their medals. Nothing
@@ -3049,7 +3071,7 @@ function packHTML(p, open) {
   const gold = ids.filter((id) => ((exRec(id) || {}).best || 0) >= 3).length;
   // Drop a first word all the pack's titles share ("Witches 3 · bars 21–24" → "3 · bars 21–24"): the pack's title says it
   const names = ids.map((id) => exById(id).name), w = names[0].split(" ")[0] + " ";
-  const short = names.every((n) => n.startsWith(w)) ? names.map((n) => n.slice(w.length)) : names;
+  const short = names.every((n) => n.startsWith(w)) ? names.map((n) => n.slice(w.length).replace(/^· /, "")) : names;
   const prog = p.work && Works.progress(p.work, workRec), heads = new Map();
   if (p.work) p.work.passages.forEach((x, k) => { const id = x.drills.map(Works.drillId).find((d) => ids.includes(d)); if (id) heads.set(id, passageHead(x, prog.passages[k])); });
   return `<details class="pstage pack" data-pack="${p.id}" ${open ? "open" : ""}><summary><b>♫</b> ${escapeHTML(p.title)}<span class="muted">${prog ? `${prog.clean}/${prog.total} clean` : `${gold}/${ids.length} 🥇`}</span></summary>` + ids.map((id, i) => {
@@ -3061,7 +3083,7 @@ function packHTML(p, open) {
 const passageHead = (x, st) => `<div class="passage"><span>${escapeHTML(x.title)}${x.bars && !x.title.includes(x.bars) ? ` <span class="st">bars ${escapeHTML(x.bars)}</span>` : ""}</span><span class="st ${st.status}">${st.status === "clean" ? `✓ clean${st.bpm ? ` at ${beatSign(exById(Works.drillId(x.drills[0])))}=${st.bpm}` : ""}` : st.status === "working" ? "working on it" : "new"}</span></div>`;
 function myDrillsHTML() {
   const own = packOf(DB.selected) || (isWork() && curWork() ? workPack(curWork()) : null), cur = own && packIds(own).length ? own : null, packs = packsLoaded().filter((p) => packIds(p).length), inPack = new Set(packs.flatMap(packIds));
-  const loose = EXERCISES.filter((e) => e.custom && !inPack.has(e.id));
+  const loose = EXERCISES.filter((e) => e.custom && !e.part && !inPack.has(e.id));
   const rest = packs.filter((p) => !cur || p.id !== cur.id).map((p) => packHTML(p, false)).join("") + (loose.length ? `<div class="ex-group">My drills</div>` + loose.map((e) => `<button class="ex ${DB.selected === e.id ? "sel" : ""}" data-id="${e.id}"><span><div class="nm">${escapeHTML(e.name)}</div><div class="fr">${escapeHTML(e.frame)}</div></span>${medalRow(e.id)}</button>`).join("") : "");
   return { top: cur ? packHTML(cur, true) : "", rest };
 }
@@ -3078,7 +3100,7 @@ function renderExList() {
     h += `<button class="ex ${DB.selected === e.id ? "sel" : ""}" data-id="${e.id}"><span><div class="nm">${e.name}</div><div class="fr">${e.frame}</div>${tt ? `<div class="fr goal">${tt}</div>` : ""}</span><span class="medals">${[1, 2, 3].map((t) => `<span class="${best >= t ? "on" : ""}">${TIERS[t].icon}</span>`).join("")}</span></button>`;
   }
   $("#exList").innerHTML = h + mine.rest;
-  document.querySelectorAll("#exList [data-id]").forEach((b) => (b.onclick = () => { if (run) stopRun(); selectEx(b.dataset.id); }));
+  document.querySelectorAll("#exList [data-id]").forEach((b) => (b.onclick = () => { if (run) stopRun(); partOpen = false; selectEx(b.dataset.id); }));
 }
 
 function selectEx(id, tier) {
@@ -3227,7 +3249,7 @@ function changeView(v) {
   if (run) stopRun();
   DB.settings.view = v;
   applyConfig();
-  if (v === "piece" && curWork() && !packOf(DB.selected)?.work) return openWork(curWork());
+  if (v === "piece" && curWork() && !packOf(DB.selected)?.work && !exById(DB.selected).part) return openWork(curWork());
   selectEx(DB.selected);
 }
 
@@ -3354,7 +3376,7 @@ function practiceDrill(id, tier) {
 
 // ---------- Pieces being learned (works.js) ----------
 const workRec = (title) => DB.ex["custom|" + Works.drillId(title)];
-const curWork = () => { const p = packOf(DB.selected); return (p && p.work) || DB.works.find((w) => w.id === DB.settings.work) || DB.works[0] || null; };
+const curWork = () => { const p = packOf(DB.selected), x = exById(DB.selected); return (p && p.work) || (x && x.part && DB.works.find((w) => w.id === x.part.work)) || DB.works.find((w) => w.id === DB.settings.work) || DB.works[0] || null; };
 // Go to a piece: its next drill, in the My piece view
 function openWork(w) {
   if (run) stopRun();
@@ -3362,6 +3384,45 @@ function openWork(w) {
   applyConfig();
   const p = workPack(w);
   if (packIds(p).length) { const n = packRec(p); selectEx(n.id, n.tier); } else selectEx(DB.selected);
+}
+// Several passages played as one part: which ones is DB.settings.part ({ work, keys }, keys from Works.places). The part is
+// put together from the passages' own drills each time, so it follows them when they change; its runs and medals are its own.
+let partOpen = false;
+function partPicks() {
+  const P = DB.settings.part, w = P && DB.works.find((x) => x.id === P.work);
+  if (!w) return { w: null, items: [] };
+  return { w, items: Works.places(w).filter((p) => P.keys.includes(p.key)).map((pick) => ({ pick, drill: placeDrill(w, pick) })).filter((x) => x.drill) };
+}
+const placeDrill = (w, p) => DB.custom.find((d) => d.title === w.passages[p.passage].drills[0]);
+function joinPart() {
+  const { w, items } = partPicks();
+  if (items.length < 2) return null;
+  // As fast as its slowest passage is right now
+  const bpm = Math.min(...items.map(({ drill: d }) => ((workRec(d.title) || {}).rhythm || {}).bpm || d.bpm || 60)), keys = new Set(items.map((x) => x.drill.key));
+  const j = Works.join(items, { title: `${Works.partName(items.map((x) => x.pick))} · ${w.title}`.slice(0, 80), key: keys.size === 1 ? items[0].drill.key : w.key, bpm });
+  return j.error ? j : { ...DrillIO.toExercise(j.drill, Works.PART), group: "Passages together", tip: `${items.map((x) => x.pick.title).join(", then ")}.`, part: { work: w.id, parts: j.parts } };
+}
+const partEx = () => { const e = joinPart(); return e && !e.error ? [e] : []; };
+function pickPlace(w, key) {
+  if (run) stopRun();
+  partOpen = true; // also after a reload, so it stays open down to the last one
+  const P = DB.settings.part, keys = P && P.work === w.id ? P.keys : [];
+  DB.settings.part = { work: w.id, keys: keys.includes(key) ? keys.filter((k) => k !== key) : [...keys, key] };
+  applyConfig();
+  const e = EXERCISES.find((x) => x.part), { items } = partPicks();
+  if (e) return selectEx(e.id);
+  if (items.length) return selectEx(Works.drillId(items[0].drill.title)); // one passage left: that one
+  save(); renderAll();
+}
+function placesHTML(w) {
+  const { items } = partPicks(), on = new Set(items.map((x) => x.pick.key)), metre = items.length ? Works.metreOf(items[0].drill) : null, g = Works.progress(w, workRec);
+  const all = Works.places(w), fits = all.filter((p) => { const d = placeDrill(w, p); return d && d.notes.some((n) => n.beats) && (!metre || Works.metreOf(d) === metre); });
+  const err = (joinPart() || {}).error, name = items.length ? Works.partName(items.map((x) => x.pick)) : "Nothing picked yet", ex = exById(DB.selected), go = ex.part && !err;
+  return `<h3>Play passages together</h3>
+    <div class="tsub"><b>${escapeHTML(name)}</b>${err ? ` · ${escapeHTML(err)}` : ex.part ? ` · ${ex.notes.length} notes, from ${beatSign(ex)}=${DB.settings.bpm}` : items.length === 1 ? " · tap one more" : ""}</div>
+    <button class="go" data-w="playpart" ${go ? "" : "disabled"}>▶ Play ${escapeHTML(go ? name.replace(/^B/, "b") : "together")}</button> <button data-w="partdone">Back to one passage</button>
+    <div class="places">${fits.map((p) => `<button data-w="pick" data-key="${escapeHTML(p.key)}" class="${on.has(p.key) ? "on" : ""}" aria-pressed="${on.has(p.key)}" title="${escapeHTML(p.title)}">${escapeHTML(p.label)}${g.passages[p.passage].status === "clean" ? " <small>✓</small>" : ""}</button>`).join("")}</div>
+    <div class="tsub">They play in the piece's order.${fits.length < all.length ? ` ${metre ? `Only passages in ${metre} can join these; untap them all to see the rest.` : "Passages without a written rhythm can't be joined."}` : ""}</div>`;
 }
 function forgetDrill(d) {
   const key = recKey(Works.drillId(d.title));
@@ -3393,6 +3454,8 @@ function renderWork() {
   const sel = $("#workSel");
   if (sel) sel.onchange = () => openWork(DB.works.find((x) => String(x.id) === sel.value));
 
+  if (partOpen || exById(DB.selected).part) { box.innerHTML = placesHTML(w); return; }
+
   // Today's session on the passage of the selected drill
   const pk = packOf(DB.selected), s = pk && pk.work === w ? workSession() : null, P = s && s.P;
   if (!P) { box.innerHTML = `<h3>${escapeHTML(w.title)}</h3><button class="go" data-w="open">Back to the piece</button>`; return; }
@@ -3401,7 +3464,8 @@ function renderWork() {
   const n = s.step === 4 ? packRec(pk) : null, onward = n && (P.drills.some((t) => Works.drillId(t) === n.id) ? packRec(pk, DB.selected) : n);
   box.innerHTML = `<h3>${escapeHTML(P.title)}${P.bars && !P.title.includes(P.bars) ? ` · bars ${escapeHTML(P.bars)}` : ""}</h3>${P.goal ? `<div class="tsub">${escapeHTML(P.goal)}</div>` : ""}
     ${row(0, "Play the passage", "Once through, whatever happens.", "play")}${row(1, spot.label, spot.note, "spot")}${row(2, "Play it again", "In context, and hear what changed.", "play")}
-    ${onward ? `<div class="tnext">✓ That's a good session. Stop here, or go on:</div><button class="go" data-w="next" data-id="${onward.id}" data-tier="${onward.tier}">${escapeHTML(recLabel(onward))}</button>` : ""}`;
+    ${onward ? `<div class="tnext">✓ That's a good session. Stop here, or go on:</div><button class="go" data-w="next" data-id="${onward.id}" data-tier="${onward.tier}">${escapeHTML(recLabel(onward))}</button>` : ""}
+    ${Works.places(w).length > 1 ? `<button class="more-parts" data-w="parts">Play several passages together…</button>` : ""}`;
 }
 // Step 2, the one spot: the note that keeps landing off (the Watch line's), else the passage's least-learned extra drill, else slower
 function workSpot(P) {
@@ -3416,6 +3480,20 @@ async function workAct(act, b) {
   const w = curWork();
   if (!w) return;
   if (act === "open") return openWork(w);
+  if (act === "parts") { // starts from the passage on screen
+    const k = w.passages.findIndex((x) => x.drills.some((t) => Works.drillId(t) === DB.selected)), at = Works.places(w).find((p) => p.passage === k);
+    partOpen = true; DB.settings.part = null;
+    return at ? pickPlace(w, at.key) : renderWork();
+  }
+  if (act === "pick") return pickPlace(w, b.dataset.key);
+  if (act === "partdone") {
+    if (run) stopRun();
+    const { items } = partPicks();
+    partOpen = false; DB.settings.part = null;
+    applyConfig();
+    return items.length ? selectEx(Works.drillId(items[0].drill.title)) : openWork(w);
+  }
+  if (act === "playpart") { if (await startAudio()) { startRun(); toMusic(); } return; }
   if (act === "record") {
     const k = Scales.parseKey(w.key || ""), P = pcS();
     P.title = w.title;
