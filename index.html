@@ -1925,8 +1925,8 @@ function buildTips(res, tol, seq, ex) {
   const tips = [], tuned = tuningOf(res);
   if (tuned.length) tips.push(tuningTip(tuned));
   // Two neighbouring fingers too far apart or too close: the hand's shape, not one note
-  const gap = Fix.frameGap(res, tol), frame = gap && frameFor(ex, gap.it);
-  if (frame) tips.push(`<b>Fingers ${gap.lo.finger} and ${gap.hi.finger} on the ${gap.lo.string} string sit ${Math.abs(gap.err).toFixed(0)}¢ too ${gap.err > 0 ? "wide" : "narrow"}</b> (${gap.lo.label}–${gap.hi.label}, ${gapStep(gap.hi.midi - gap.lo.midi)}). That's the shape of the hand, so fixing one of the two notes moves the miss to the other. <button class="txtbtn" data-frame="${gap.it.key}" data-finger="${gap.it.finger}">✋ Fix my hand frame</button>`);
+  const gap = ex.hunt ? null : Fix.frameGap(res, tol), frame = gap && frameFor(ex, gap.it);
+  if (frame) tips.push(`<b>Fingers ${gap.lo.finger} and ${gap.hi.finger} on the ${gap.lo.string} string sit ${Math.abs(gap.err).toFixed(0)}¢ too ${gap.err > 0 ? "wide" : "narrow"}</b> (${gap.lo.label}–${gap.hi.label}, ${gapStep(gap.hi.midi - gap.lo.midi)}). That's the shape of the hand, not just one note. <button class="txtbtn" data-frame="${gap.it.key}" data-finger="${gap.it.finger}">✋ Fix my hand frame</button>`);
   const groups = {};
   res.forEach((x, i) => {
     const shifted = shiftDir(seq[i - 1], x.item);
@@ -2550,7 +2550,7 @@ async function startFix(kind, on = null, avg = 0) {
   const from = kind === "progression" ? Fix.approach(ex.notes, w.it) : null;
   const o = { kind, target: w.it, from, frame, tol: drillTol(ex), avg: w.avg, t: performance.now(), set: DB.settings.fixSet };
   fix = frame ? Fix.startFrame(o) : Fix.start(o);
-  if (frame) fix.staff = { acc: staffSig(ex), first: w.it };
+  if (frame) fix.staff = { acc: staffSig(ex) };
   $("#startBtn").hidden = true; $("#hearBtn").hidden = true; $("#results").hidden = true;
   buildPath();
   setMsg(`${frame ? "Play the four notes one after the other, slowly, then stop." : fix.kind === "progression" ? `Play ${noteName(from.midi)} then ${noteName(w.it.midi)}, then stop.` : `Play ${noteName(w.it.midi)} on its own, then stop.`} ${fix.set} clean in a row, then a 10-second break.`);
