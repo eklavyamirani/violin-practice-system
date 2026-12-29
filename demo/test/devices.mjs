@@ -21,7 +21,7 @@ try { pw = await import("playwright"); } catch { pw = require("playwright"); }
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../..");
 const AUDIO = ["audio/mp4", "audio/webm", "audio/ogg"];
 // As in app-platform's gitops/apps/violin/app.yaml
-const COLLECTIONS = { takes: { types: AUDIO }, ear: { types: ["audio/wav"] }, runs: { types: AUDIO, keepDays: 30 } };
+const COLLECTIONS = { takes: { types: AUDIO }, ear: { types: ["audio/wav"] }, runs: { types: AUDIO, keepDays: 30 }, pages: { types: ["image/jpeg"] } };
 
 // → { tmp, DIR, wav, check, failed(), world, srv, idp, store, device, audioFiles, close }
 // world: { idpStatus, storage: false for a platform without /files, later: ms that the server's clock is ahead, requests }
@@ -77,7 +77,8 @@ export async function setUp(name, { engine = "chromium", limits = {} } = {}) {
       await ctx.addInitScript((a) => { if (!localStorage.getItem("fingerboard-coach.auth")) localStorage.setItem("fingerboard-coach.auth", a); }, JSON.stringify({ access, refresh: sub, exp: Date.now() / 1000 + 9999 }));
     }
     const page = await ctx.newPage();
-    page.on("pageerror", (e) => { bad++; console.log("FAIL page error:", e.stack); });
+    // leaving: Safari's engine reports the last sync, which the app starts on the way out, as an error of the page
+    page.on("pageerror", (e) => { if (page.leaving && /access control checks/.test(e.message)) return; bad++; console.log("FAIL page error:", e.stack); });
     page.on("dialog", (d) => { page.asked = d.message(); d.accept(); });
     page.open = async () => { await page.goto(`${srv.url}index.html${query}`); await page.waitForFunction(() => typeof Mirror === "object" && typeof DB === "object" && Sync.enabled()); await page.evaluate(() => Promise.all([Takes.open(), EarLib.open()])); await page.click('.tabs button[data-tab="piece"]'); };
     // One sync, as after a change or on coming back to the app, and the recordings' round after it

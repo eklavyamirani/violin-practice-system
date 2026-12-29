@@ -22,6 +22,16 @@ Below it, the piece passage by passage: **new**, **working on it**, or **clean**
 - The results say how each passage went, and offer the weakest one on its own.
 - All of a part has to be in one metre, and at most 400 notes.
 
+### Pages of sheet music
+
+**Pages**, under the piece's name, opens its sheet music over the whole window. Turn pages with ‹ › or the arrow keys, and tap **Larger** for a closer look.
+
+- **＋ Add a page** takes a photo, or pictures from your files. The app keeps a smaller copy, without the place and time the camera noted.
+- **A copy Claude marked up:** give Claude a photo of your part in a chat and ask it to mark something, for example *“Circle every shift on this page.”* Save its picture from the chat, then add it here.
+- Claude can't list, open, add, change or delete your pages.
+
+Where pages are kept: see *Your recordings and pages*.
+
 ### Adding a piece, without photographs
 
 On **My drills → Add a piece**:
@@ -205,7 +215,7 @@ Record yourself playing a whole piece; you don't need to enter the music. The ap
 - **Moments to check**, each with a ▶ button that plays that spot of the recording. They work on kept performances too.
 - **Recordings are kept** with their analyses: the last 10 performances. When the list is full the oldest goes, except that the first performance of each of the last four pieces stays as long as it can. **▶ Listen** under *Past performances* opens one again.
 - **Then and now:** when an earlier performance with the same name is on the device, the report offers to play it and then this one, 30 seconds of each or all of each. It starts with the earliest; pick another from the list.
-- The space the recordings use is shown under the list (roughly 0.7 MB a minute). **Delete recording** keeps the analysis; **Delete** removes both. Recordings aren't in the progress file. Where they're kept: see *Your recordings* under *Sync across devices*.
+- The space the recordings use is shown under the list (roughly 0.7 MB a minute). **Delete recording** keeps the analysis; **Delete** removes both. Recordings aren't in the progress file. Where they're kept: see *Your recordings and pages* under *Sync across devices*.
 - **📋 Copy report for Claude**, to talk through the performance and get drills for the weak spots.
 
 Calibrate timing once in the metronome panel of this tab. It listens across all four strings, so it has its own calibration, separate from Tempo mode's.
@@ -240,7 +250,7 @@ The **Your violin** card lists the recordings the current stage needs (both quiz
 
 - Each recording is played back retuned to the exact note (from its measured average pitch) and at a common loudness, so pitch and volume don't give the string away.
 - The drone is switched off while recording. With iPad mic mode on, Safari's voice processing changes the sound a little.
-- Recordings are about 100 KB each. They aren't in the progress file, and Reset all progress keeps them. Where they're kept: see *Your recordings* under *Sync across devices*.
+- Recordings are about 100 KB each. They aren't in the progress file, and Reset all progress keeps them. Where they're kept: see *Your recordings and pages* under *Sync across devices*.
 
 ## Recordings tab
 
@@ -311,13 +321,14 @@ On the app platform (`eklavyamirani/app-platform`, record 0046) the **Progress**
 - If you practised on two devices before they synced, both are kept: XP, practice counts and plan minutes add up, runs from both devices are listed, and something you deleted on one device stays deleted unless you changed it on the other.
 - Without the platform (GitHub Pages, `python3 -m http.server`) there is no sign-in and nothing leaves the browser, as before.
 
-### Your recordings
+### Your recordings and pages
 
-Your recordings stay on your device unless you sign in. Signed in, they're also stored on the server, and the app opens them only for your account.
+Your recordings and your pages of sheet music stay on your device unless you sign in. Signed in, they're also stored on the server, and the app opens them only for your account.
 
 - **Piece recordings and the Ear tab's notes:** each of your signed-in devices keeps its own copy, so they play offline. A piece recording that leaves the list of the last 10 is deleted from the server too, a day later.
+- **Pages of sheet music:** each signed-in device keeps them all. They stay until you delete them or their piece.
 - **Practice runs:** recorded only while you're signed in, and deleted 30 days after they were made unless you preserve them. See *Recordings tab*.
-- Deleting a recording removes it from the app: from this device and the server at once, or when you're next online, and from your other devices with their next sync. Encrypted backups of the server drop it within about six months. The same goes for one whose 30 days are over.
+- Deleting a recording or a page removes it from the app: from this device and the server at once, or when you're next online, and from your other devices with their next sync. Encrypted backups of the server drop it within about six months. The same goes for one whose 30 days are over.
 - Signed out, or on a copy of the app without a server, clearing the browser's data deletes what's on it. Signed in, what the server has comes back with the next sync.
 - Each person has 5 GB on the server, more than 100 hours. When it's full, new recordings stay on the device, and the app says so.
 
