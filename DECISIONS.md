@@ -20,6 +20,13 @@ request of its own. Format:
 - Revisit if: <what would change the answer>
 ```
 
+## 2026-12-29 · Long recordings are uploaded in pieces
+- Decided by: the owner, "Yes" on 2026-12-29 to sending recordings in small pieces instead of a longer limit on the platform's proxy. Details: an agent session, on the owner's behalf.
+- Decision: a file over 512 KiB goes up in pieces of that size (`send` in `mirror.js`, `PATCH /files/…` in `mcp/files.mjs`). The proxy cuts every request after 60 seconds, which stopped a 10-minute recording (7 MB) below about 1 Mbit/s; a piece fits from 70 kbit/s up. After a lost connection the upload goes on from what the server has. Shorter files still go in one request.
+- Decision: pieces use a method of their own, so a server from before this change refuses them (405) instead of taking a piece for the whole file.
+- Rejected: a longer limit on the proxy: it would hold for every app behind it, and a dropped connection would still start over. A ready-made protocol (tus): a dependency on both sides for what is one more request type here.
+- Revisit if: uploads fail on connections slower than 70 kbit/s, or files other than recordings get much larger.
+
 ## 2026-12-28 · Recordings are also stored on the server, when signed in
 - Decided by: the owner, on 2026-12-28: "we need a feature in the violin practice system that allows us to store these blobs (annotated copies of sheet music I give to claude session, my recordings from practice sessions and ear training recordings server side", and "The plan looks fine, go ahead and implement" on a proposal with the design, the backups and the wording below. Details: an agent session, on the owner's behalf.
 - Decision: the rule of 2026-12-21, that audio stays on the device, becomes: "Recordings stay on your device unless you sign in. Signed in, they're also stored on the server, and the app opens them only for your account. Deleting one removes it from the app; encrypted backups drop it within about six months." It says the app opens them only for your account, because whoever runs the server could reach the files.

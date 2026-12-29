@@ -136,6 +136,59 @@ test("an upload that breaks off leaves nothing", async () => {
   assert.equal((await call("PUT", `${TAKE}?t=${T}`, { body: audio })).status, 200, "and the next try works");
 });
 
+const piece = (from, to, { t = T, size = audio.length, body = audio.subarray(from, to), ...o } = {}) => call("PATCH", `${TAKE}?t=${t}&size=${size}&from=${from}`, { body, headers: { "Content-Type": "audio/mp4" }, ...o });
+const said = async (r) => { const x = await r; return [x.status, await x.json()]; };
+
+test("a file sent in pieces: goes on where it stopped, and is there only once it's complete", async () => {
+  assert.deepEqual(await said(piece(0, 0)), [200, { status: "part", have: 0 }], "an empty piece asks how much is here");
+  assert.deepEqual(await said(piece(0, 2000)), [200, { status: "part", have: 2000 }]);
+  assert.deepEqual(await said(piece(0, 2000)), [200, { status: "part", have: 2000 }], "the same piece again");
+  assert.deepEqual(await said(piece(3000, 4000)), [200, { status: "part", have: 2000 }], "a gap isn't written");
+  assert.deepEqual(await list(), { files: [], deleted: [] });
+  assert.equal((await call("GET", TAKE)).status, 404);
+  handler = await start(); // the server restarts
+  assert.deepEqual(await said(piece(0, 0)), [200, { status: "part", have: 2000 }]);
+  assert.deepEqual(await said(piece(0, 0, { sub: "user-2" })), [200, { status: "part", have: 0 }], "someone else's upload is their own");
+  assert.deepEqual(await said(piece(1500, 4000)), [200, { status: "part", have: 4000 }], "overlapping");
+  assert.deepEqual(await said(piece(4000, 5000, { headers: { "Content-Type": "audio/mp4", "X-File-Meta": encodeURIComponent('{"a":1}') } })), [200, { status: "ok", t: T }]);
+  assert.deepEqual(await said(piece(4000, 5000)), [200, { status: "ok", t: T }], "the last piece again, when its answer was lost");
+  assert.deepEqual((await list()).files, [{ kind: "takes", id: String(T), t: T, type: "audio/mp4", bytes: 5000, stored: now, meta: { a: 1 } }]);
+  assert.ok(Buffer.from(await (await call("GET", TAKE)).arrayBuffer()).equals(audio));
+});
+
+test("pieces: a deletion or a newer version takes away what had come", async () => {
+  const left = () => onDisk().filter((f) => f.endsWith(".part"));
+  await piece(0, 2000);
+  assert.equal(left().length, 1);
+  await call("DELETE", `${TAKE}?t=${now}`);
+  assert.deepEqual(left(), []);
+  assert.equal((await piece(2000, 4000)).status, 409);
+  assert.deepEqual(left(), []);
+  await call("PATCH", "/files/ear/69A?t=100&size=10&from=0", { body: "12345", type: "audio/wav" });
+  await call("PUT", "/files/ear/69A?t=200", { body: "new", type: "audio/wav" });
+  assert.deepEqual(left(), []);
+  assert.equal((await call("PATCH", "/files/ear/69A?t=100&size=10&from=5", { body: "67890", type: "audio/wav" })).status, 409);
+});
+
+test("pieces: limits count the whole file, and what has come of others", async () => {
+  handler = await start({ maxFile: 6000, maxPerson: 12000 });
+  assert.equal((await piece(0, 0, { size: 6001 })).status, 413, "refused before any of it is sent");
+  assert.equal((await piece(0, 10, { size: 5 })).status, 400);
+  assert.equal((await piece(0, 10, { size: "" })).status, 411);
+  assert.equal((await call("PATCH", `${TAKE}?t=${T}&size=5000&from=-1`, { body: "x" })).status, 400);
+  assert.equal((await call("PATCH", "/files/takes/12?t=5&size=5&from=0", { body: "x" })).status, 404);
+  assert.equal((await piece(0, 0, { headers: { "Content-Type": "text/html" } })).status, 415);
+  assert.deepEqual(onDisk(), []);
+  assert.equal((await piece(0, 0, { token: {} })).status, 401);
+  await call("PUT", `/files/takes/${T + 1}?t=${T + 1}`, { body: audio });
+  assert.equal((await piece(0, 4000)).status, 200);
+  assert.equal((await call("PUT", `/files/takes/${T + 2}?t=${T + 2}`, { body: audio })).status, 507, "5000 stored, 4000 of another one here");
+  assert.equal((await piece(4000, 5000)).status, 200, "its own pieces aren't counted twice");
+  assert.equal(kept.coming.size, 0);
+  handler = await start();
+  assert.equal((await call("PATCH", `/files/takes/${T + 3}?t=${T + 3}&size=9000000&from=0`, { body: Buffer.alloc(1048577) })).status, 413, "one piece is at most 1 MiB");
+});
+
 test("many changes to one file at once end with the newest", async () => {
   await Promise.all(Array.from({ length: 12 }, (_, i) => call("PUT", `/files/ear/69A?t=${((i * 7) % 12) + 1}`, { body: `v${((i * 7) % 12) + 1}`, type: "audio/wav" })));
   assert.equal(await (await call("GET", "/files/ear/69A")).text(), "v12");
