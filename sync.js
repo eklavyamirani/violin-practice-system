@@ -108,7 +108,7 @@
   const write = (k, v) => { try { v === null ? localStorage.removeItem(k) : localStorage.setItem(k, JSON.stringify(v)); } catch (e) {} };
   let cfg = null, disco = null, app = null, timer = null, busy = false, again = false;
   let status = { state: "off", text: "" };
-  const listeners = [];
+  const listeners = [], synced = [];
   const setStatus = (state, text) => { status = { state, text }; listeners.forEach((f) => f(status)); };
 
   const b64url = (bytes) => btoa(String.fromCharCode(...new Uint8Array(bytes))).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
@@ -165,18 +165,19 @@
     }
     return a.access;
   }
-  async function rpc(name, body) {
+  // fetch with the sign-in's token; a refused one is renewed once
+  async function authed(url, init = {}) {
     for (let i = 0; i < 2; i++) {
       const t = await token(i > 0);
       if (!t) throw new Error("signed out");
-      const r = await fetch(`api/rpc/${name}`, body === undefined
-        ? { headers: { Authorization: `Bearer ${t}` } }
-        : { method: "POST", headers: { Authorization: `Bearer ${t}`, "Content-Type": "application/json" }, body: JSON.stringify(body) });
-      if (r.status === 401 && i === 0) continue;
-      if (!r.ok) throw new Error(`sync: ${r.status}`);
-      return r.json();
+      const r = await fetch(url, { ...init, headers: { ...init.headers, Authorization: `Bearer ${t}` } });
+      if (r.status !== 401 || i > 0) return r;
     }
-    throw new Error("sync: 401");
+  }
+  async function rpc(name, body) {
+    const r = await authed(`api/rpc/${name}`, body === undefined ? {} : { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
+    if (!r.ok) throw new Error(`sync: ${r.status}`);
+    return r.json();
   }
 
   // One round: pull, merge, push until the server has our merged copy.
@@ -201,6 +202,7 @@
       }
       write(SYNC_KEY, st);
       setStatus("synced", `Synced ${new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}`);
+      synced.forEach((f) => f());
     } catch (e) {
       setStatus(signedIn() ? "error" : "signedOut", signedIn() ? (navigator.onLine ? `Sync failed (${e.message})` : "Offline: will sync later") : "");
     } finally {
@@ -230,6 +232,10 @@
     start, signIn, signOut, signedIn, who, syncNow,
     changed: () => { if (cfg && signedIn()) schedule(); },
     onStatus: (f) => { listeners.push(f); f(status); },
+    onSynced: (f) => { synced.push(f); }, // after each round that worked
+    authed,
+    // Whose copy is on the server: who is signed in, or was last. null: nobody ever signed in here
+    person: () => claims((read(AUTH_KEY) || {}).access || "").sub || (read(SYNC_KEY) || {}).sub || null,
     enabled: () => !!cfg,
   });
 })(this);

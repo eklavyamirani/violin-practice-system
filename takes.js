@@ -1,5 +1,5 @@
-// Recordings of pieces, kept on this device only (IndexedDB): the audio next to its analysis in DB.pieces, by the same id.
-// Never synced and never in the progress file, like the Ear tab's recordings.
+// Recordings of pieces, kept on this device (IndexedDB): the audio next to its analysis in DB.pieces, by the same id.
+// Never in the progress document or file. When signed in, mirror.js copies them to the server and the other devices.
 (function (root) {
   "use strict";
   const meta = new Map(); // id → { id, bytes, type }, so sizes show without reading the audio
@@ -37,6 +37,7 @@
   }
   root.Takes = {
     open, del,
+    ids: () => [...meta.keys()],
     has: (id) => meta.has(id), size: (id) => (meta.get(id) || {}).bytes || 0, total: () => [...meta.values()].reduce((a, x) => a + x.bytes, 0), count: () => meta.size,
     // Stored as bytes, not as a Blob: older Safari versions lose Blobs kept in IndexedDB
     async put(id, blob) {

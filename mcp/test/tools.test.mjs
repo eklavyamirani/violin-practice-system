@@ -10,7 +10,7 @@ test("overview counts what was synced and names what isn't", () => {
   assert.equal(o.kept.runsInPracticeLog, 3);
   assert.equal(o.myDrills, 1);
   assert.equal(o.latestPiece.title, "Witches' Dance");
-  assert.match(o.note, /recordings .* not synced/);
+  assert.match(o.note, /recordings .* can't be heard/);
 });
 
 test("an empty or missing doc reads as no data, not an error", () => {

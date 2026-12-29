@@ -93,7 +93,7 @@ export function overview(doc, now) {
     learning: d.works.map((w) => { const p = Works.progress(w, recOf(d)); return { title: w.title, composer: w.composer || null, passagesClean: `${p.clean} of ${p.total}` }; }),
     latestPiece: d.pieces[0] ? { title: d.pieces[0].report.title, date: stamp(Date.parse(d.pieces[0].report.date)) } : null,
     earTraining: { pitchStagesStarted: earStarted, questionsAnswered: d.ear.hist.length },
-    note: "Everything here is what the app has synced from the player's devices. Ear-training recordings of the violin stay on the device and are not synced.",
+    note: "Everything here is what the app has synced from the player's devices. The recordings themselves (pieces, and the violin notes for ear training) can't be heard through this connector.",
   };
 }
 
@@ -289,7 +289,7 @@ export function pieceReports(doc, { title, limit = 3, notes = false }) {
   return {
     titles: [...new Set(d.pieces.map((p) => p.report.title || "(untitled)"))],
     reports: list.map((p) => (notes ? p.report : { ...p.report, notes: undefined, notesOmitted: (p.report.notes || []).length })),
-    note: "The app keeps the last 10 recordings' reports. The recordings stay on the device that made them: the player can hear an earlier one and then the latest with Then and now on the Piece tab.",
+    note: "The app keeps the last 10 recordings' reports. The audio can't be heard through this connector: the player can hear an earlier one and then the latest with Then and now on the Piece tab.",
   };
 }
 
@@ -342,7 +342,7 @@ export function earTraining(doc, { recent = 30 } = {}) {
     recent: ear.hist.slice(0, recent).map((h) => (h.k === "str"
       ? { when: stamp(h.t), quiz: "which string", stage: stageTitle(h.st), note: DrillIO.midiText(h.midi), mode: h.mode, right: h.ok }
       : { when: stamp(h.t), quiz: "flat or sharp", stage: stageTitle(h.st), cents: h.c, offDegree: h.off === null ? "none (all in tune)" : Ear.DEGREES[h.off], direction: h.dir > 0 ? "sharp" : h.dir < 0 ? "flat" : null, right: h.ok })),
-    recordings: "The recordings of the player's violin used by these quizzes are kept on the device only (not synced), so they can't be listed here.",
+    recordings: "The recordings of the player's violin used by these quizzes can't be listed or heard through this connector.",
   };
 }
 

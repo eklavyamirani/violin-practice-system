@@ -650,7 +650,7 @@ main { max-width: 1280px; margin: 0 auto; padding: 1rem; }
         <h3>How it works</h3>
         <p class="small">First record your violin: each note that can be played on more than one string, on each of those strings. Play and hold each note when asked; the app keeps about a second of it and moves on. Then the quiz plays your recordings back.</p>
         <p class="small"><b>Compare two:</b> the same note on two strings; which was on the lower string (G lowest, E highest)? <b>Name the string:</b> one note; which string was it on? Compare until 🥉 (8 of the last 10), then name the string: 🥈 14 of the last 20, 🥇 18 of the last 20. Guessing gets those about 1 time in 20.</p>
-        <p class="small muted">Every recording is tuned to the exact note and played at the same loudness, so the only difference left is the string's sound. Only the string can be heard: the same note on one string in two positions is the same length of string. Recordings stay on this device; they aren't synced.</p>
+        <p class="small muted">Every recording is tuned to the exact note and played at the same loudness, so the only difference left is the string's sound. Only the string can be heard: the same note on one string in two positions is the same length of string. <span id="earKept"></span></p>
       </div>
     </div>
   </section>
@@ -829,6 +829,7 @@ window.addEventListener("error", (e) => {
 <script src="compare.js"></script>
 <script src="staff.js"></script>
 <script src="sync.js"></script>
+<script src="mirror.js"></script>
 <script src="ear.js"></script>
 <script>
 "use strict";
@@ -1654,7 +1655,7 @@ function stopHearing() {
 
 // ---------- Your run, played back ----------
 // The microphone's samples during a rhythm run, so the results can play it next to the written rhythm. Kept in memory
-// until the next run and nowhere else: recordings never leave the device (DECISIONS.md, 2026-12-21).
+// until the next run and nowhere else (DECISIONS.md, 2026-12-28).
 let take = null, replay = null;
 const HEARD_MS = 20; // the part of the run's latency (latencyMs) that is the pitch detector's own, so not in the recording
 async function startTake(r) {
@@ -2153,7 +2154,8 @@ function stopPiece() {
     $("#pcStatus").textContent = "Done. See the report below.";
     // Older recordings go first, so a nearly full browser has room for the new one
     if (blob) Takes.prune(DB.pieces.map((x) => x.id)).then(() => Takes.put(entry.id, blob)).then((ok) => {
-      if (!ok) $("#pcStatus").textContent = "Done, but the recording couldn't be saved: this browser is out of space or doesn't allow it. You can listen until you leave the page.";
+      if (ok) Mirror.changed();
+      else $("#pcStatus").textContent = "Done, but the recording couldn't be saved: this browser is out of space or doesn't allow it. You can listen until you leave the page.";
       renderPieceHistory(); renderThenNow(entry);
     });
     renderPieceReport(entry, audioURL);
@@ -2337,8 +2339,20 @@ function renderPieceHistory() {
     return `<div class="drow" data-id="${x.id}"><div><div class="nm">${escapeHTML(r.title || "Untitled")}</div><div class="sub">${new Date(r.date).toLocaleString()} · ${r.summary.notes} note${r.summary.notes === 1 ? "" : "s"} · ${r.summary.inTunePct ?? "—"}% in tune${summaryTiming(r.timing) ? " · " + summaryTiming(r.timing) : ""}${Takes.has(x.id) ? ` · 🔈 ${megabytes(Takes.size(x.id))}` : ""}</div></div>
       <div class="acts"><button data-act="view">${Takes.has(x.id) ? "▶ Listen" : "View"}</button>${Takes.has(x.id) ? `<button data-act="wipe" title="Keeps the analysis">Delete recording</button>` : ""}<button data-act="copy">📋 Copy report</button><button class="del" data-act="del">Delete</button></div></div>`;
   }).join("") : `<p class="muted small">Your recorded performances will appear here.</p>`;
-  $("#pcSpace").textContent = Takes.count() ? `${Takes.count()} recording${Takes.count() === 1 ? "" : "s"} on this device, ${megabytes(Takes.total())}. They aren't synced or in the progress file, and clearing the browser's data deletes them.` : "";
+  renderPieceSpace();
 }
+function renderPieceSpace() {
+  $("#pcSpace").textContent = Takes.count() ? `${Takes.count()} recording${Takes.count() === 1 ? "" : "s"} on this device, ${megabytes(Takes.total())}. ${keptNote()}` : "";
+}
+// Where recordings are kept, for the Piece and Ear tabs
+const keptNote = () => ({
+  ok: "Your recordings are also on the server, for your other devices. The app opens them only for your account.",
+  wait: "New recordings go to the server and your other devices with the next sync.",
+  busy: "Copying recordings between this device and the server…",
+  error: "Not all of your recordings are on the server yet. The app tries again with the next sync.",
+  full: "Your space on the server is full, so new recordings stay on this device. Deleting some makes room.",
+}[Mirror.state()] || `Recordings are on this device only, and clearing the browser's data deletes them.${Sync.enabled() && !Sync.signedIn() ? " Sign in (Progress tab) to keep them on the server and your other devices." : ""}`);
+function renderKept() { renderPieceSpace(); $("#earKept").textContent = keptNote(); }
 
 function syncPieceUI() {
   const P = pcS();
@@ -3783,7 +3797,7 @@ function importPlan(text) {
 }
 
 // ---------- Ear training ----------
-// Sound: a synthesized bowed tone, or recordings of your own violin (kept in IndexedDB on this device, not synced).
+// Sound: a synthesized bowed tone, or recordings of your own violin (kept in IndexedDB; when signed in, mirror.js copies them to the server).
 // Uses the mic's AudioContext when it's open; otherwise its own, closed before the mic opens (iOS: mic first, see startAudio).
 let earCtx = null, earBus = null, earPlaying = null, earQ = null, earSQ = null, earRec = null, earTapCtx = null;
 const earBufs = new Map();
@@ -3806,8 +3820,8 @@ const EarLib = (() => {
   }));
   const store = (mode) => db.transaction("notes", mode).objectStore("notes");
   return {
-    open, get: (id) => map.get(id), has: (id) => map.has(id), saved: () => !!db,
-    put(rec) { map.set(rec.id, rec); try { if (db) store("readwrite").put(rec); } catch (e) {} },
+    open, all: () => [...map.values()], get: (id) => map.get(id), has: (id) => map.has(id), saved: () => !!db,
+    put(rec) { map.set(rec.id, rec); earBufs.delete(rec.id); try { if (db) store("readwrite").put(rec); } catch (e) {} },
     del(id) { map.delete(id); earBufs.delete(id); try { if (db) store("readwrite").delete(id); } catch (e) {} },
   };
 })();
@@ -4136,7 +4150,8 @@ function earCapture(sp, dt) {
     pcm[i] = Math.max(-32768, Math.min(32767, Math.round(x[i] * g * 32767)));
   }
   const freq = Math.pow(2, r.run.reduce((a, f) => a + Math.log2(f), 0) / r.run.length);
-  EarLib.put({ id: sp.id, midi: sp.midi, string: sp.string, rate: r.rate, freq, rms, pcm, t: Date.now() });
+  EarLib.put({ id: sp.id, midi: sp.midi, string: sp.string, rate: r.rate, freq, rms, pcm, t: Math.max(Date.now(), ((EarLib.get(sp.id) || {}).t || 0) + 1) });
+  Mirror.changed();
   r.last = { sp, cents: Math.round(1200 * Math.log2(freq / midiFreq(sp.midi))) };
   chime();
   r.k++; r.armed = false; r.quiet = 0; r.run = [];
@@ -4172,7 +4187,7 @@ function renderEarLib(B, on) {
   on("earRecAll", () => earRecStart(need));
   document.querySelectorAll("#earLib [data-play]").forEach((b) => (b.onclick = () => { const x = need.find((y) => y.id === b.dataset.play); earPlay([{ ...x, rec: true, dur: EAR_STR_DUR }]); }));
   document.querySelectorAll("#earLib [data-rec]").forEach((b) => (b.onclick = () => earRecStart(need.filter((y) => y.id === b.dataset.rec))));
-  document.querySelectorAll("#earLib [data-del]").forEach((b) => (b.onclick = () => { EarLib.del(b.dataset.del); earSQ = null; renderEar(); }));
+  document.querySelectorAll("#earLib [data-del]").forEach((b) => (b.onclick = () => { const x = EarLib.get(b.dataset.del); EarLib.del(b.dataset.del); Mirror.removed("ear", b.dataset.del, x && x.t); earSQ = null; renderEar(); }));
 }
 function renderEar() {
   if (!window.Ear || !$("#earStages")) return;
@@ -4290,6 +4305,7 @@ document.addEventListener("click", (e) => {
 $("#resetBtn").onclick = () => {
   if (!confirm(`Erase all medals, XP, streak and note history?${Takes.count() ? " Your piece recordings go too." : ""}`)) return;
   if (fix) stopFix(null);
+  for (const x of DB.pieces || []) Mirror.removed("takes", x.id, x.id);
   const s = DB.settings; DB = defaults(); DB.settings = s; save(); renderAll();
   stopThenNow(); $("#pcReport").innerHTML = ""; Takes.prune([]).then(() => renderPieceHistory());
 };
@@ -4358,9 +4374,9 @@ $("#pcHistory").onclick = async (e) => {
   }
   // What's open may be what was deleted: show it again without its recording
   const reopen = () => { if (pieceAudioOf === entry.id) { URL.revokeObjectURL(pieceAudioURL); pieceAudioURL = pieceAudioOf = null; } if ($("#pcReport .pcrep")) { stopThenNow(); $("#pcReport").innerHTML = ""; } renderPieceHistory(); };
-  if (b.dataset.act === "wipe" && confirm("Delete this recording from this device? The analysis stays.")) { if (await Takes.del([entry.id])) reopen(); }
+  if (b.dataset.act === "wipe" && confirm(`Delete this recording${Sync.person() ? " here, on the server and on your other devices" : " from this device"}? The analysis stays.`)) { if (await Takes.del([entry.id])) { Mirror.removed("takes", entry.id, entry.id); reopen(); } }
   if (b.dataset.act === "copy") copyText(JSON.stringify(entry.report, null, 2), b);
-  if (b.dataset.act === "del" && confirm(`Delete this performance${Takes.has(entry.id) ? " and its recording" : ""}?`)) { DB.pieces = DB.pieces.filter((x) => x.id !== entry.id); save(); await Takes.del([entry.id]); reopen(); }
+  if (b.dataset.act === "del" && confirm(`Delete this performance${Takes.has(entry.id) ? " and its recording" : ""}?`)) { DB.pieces = DB.pieces.filter((x) => x.id !== entry.id); save(); await Takes.del([entry.id]); Mirror.removed("takes", entry.id, entry.id); reopen(); }
 };
 
 $("#planFormatDoc").textContent = PlanIO.FORMAT_DOC;
@@ -4442,7 +4458,28 @@ Sync.onStatus((st) => {
     ? `Signed in${name ? ` as ${name}` : ""}. ${st.text}`
     : st.text || "Sign in to keep your progress on all your devices. Practice works offline either way.";
   $("#syncBtn").textContent = on ? "Sign out" : "Sign in";
+  renderKept();
 });
+Mirror.start({
+  takes: {
+    open: Takes.open, list: () => Takes.ids().map((id) => ({ id, t: id })), wanted: (id) => (DB.pieces || []).some((x) => String(x.id) === id),
+    get: async (id) => { const blob = await Takes.get(+id); return blob && { t: +id, blob }; },
+    put: (x, buf) => Takes.put(+x.id, new Blob([buf], { type: x.type })), del: (id) => Takes.del([+id]),
+    changed: () => { renderPieceHistory(); },
+  },
+  ear: {
+    open: EarLib.open, list: () => EarLib.all().map((x) => ({ id: x.id, t: x.t || 1 })), wanted: () => true,
+    get: async (id) => { const x = EarLib.get(id); return x && { t: x.t || 1, blob: new Blob([Mirror.toWav(x.pcm, x.rate)], { type: "audio/wav" }), meta: { midi: x.midi, string: x.string, freq: x.freq, rms: x.rms } }; },
+    put: async (x, buf) => {
+      const w = Mirror.fromWav(buf), m = x.meta || {};
+      if (!w || !w.pcm.length || !(m.freq > 0) || !(m.rms > 0) || `${m.midi}${m.string}` !== x.id) return false;
+      EarLib.put({ id: x.id, midi: m.midi, string: m.string, rate: w.rate, freq: m.freq, rms: m.rms, pcm: w.pcm, t: x.t });
+      return true;
+    },
+    del: async (id) => EarLib.del(id),
+    changed: () => { if (!earRec && !earPlaying) renderEar(); },
+  },
+}, renderKept);
 $("#syncBtn").onclick = () => (Sync.signedIn() ? Sync.signOut() : Sync.signIn());
 Sync.start({
   get: () => DB,
