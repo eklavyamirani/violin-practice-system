@@ -126,7 +126,7 @@
   async function tokenRequest(params) {
     const { token_endpoint } = await discovery();
     const r = await fetch(token_endpoint, { method: "POST", headers: { "Content-Type": "application/x-www-form-urlencoded" }, body: new URLSearchParams({ client_id: cfg.oidcClientId, ...params }) });
-    if (!r.ok) throw new Error(`sign-in: ${r.status}`);
+    if (!r.ok) throw Object.assign(new Error(`sign-in: ${r.status}`), { refused: r.status === 400 || r.status === 401 });
     const t = await r.json();
     const prev = read(AUTH_KEY) || {};
     const auth = { access: t.access_token, refresh: t.refresh_token || prev.refresh, id: t.id_token || prev.id, exp: claims(t.access_token).exp || 0 };
@@ -161,7 +161,8 @@
     if (!a) return null;
     if (force || a.exp - 30 < Date.now() / 1000) {
       if (!a.refresh) { signOut(); return null; }
-      try { a = await tokenRequest({ grant_type: "refresh_token", refresh_token: a.refresh }); } catch (e) { signOut(); return null; }
+      // Only a refusal ends the sign-in. Offline, or with the sign-in service down, the next sync tries again
+      try { a = await tokenRequest({ grant_type: "refresh_token", refresh_token: a.refresh }); } catch (e) { if (!e.refused) throw e; signOut(); return null; }
     }
     return a.access;
   }
