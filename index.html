@@ -330,7 +330,7 @@ main { max-width: 1280px; margin: 0 auto; padding: 1rem; }
 .runrec audio, .recplay audio { height: 36px; min-width: 240px; flex: 1 1 240px; max-width: 420px; }
 .rsay { display: flex; flex-wrap: wrap; gap: .5rem .7rem; align-items: center; }
 .runrec .btn { padding: .4rem .8rem; font-size: .88rem; }
-.recplay { position: sticky; top: 4rem; z-index: 2; display: flex; flex-wrap: wrap; gap: .4rem .8rem; align-items: center; background: var(--panel-2); border: 1px solid var(--line); border-radius: 10px; padding: .5rem .7rem; margin: .7rem 0; }
+.recplay { position: sticky; z-index: 2; display: flex; flex-wrap: wrap; gap: .4rem .8rem; align-items: center; background: var(--panel-2); border: 1px solid var(--line); border-radius: 10px; padding: .5rem .7rem; margin: .7rem 0; }
 .recplay[hidden] { display: none; }
 .recplay > div { flex: 1 1 200px; font-size: .88rem; }
 .recday { border-top: 1px solid var(--line); }
@@ -340,7 +340,7 @@ main { max-width: 1280px; margin: 0 auto; padding: 1rem; }
 .recday .dayacts .linkbtn { margin: 0; }
 .rtag { font-size: .7rem; font-weight: 600; border: 1px solid var(--line); border-radius: 999px; padding: .05rem .45rem; color: var(--muted); }
 .drow .acts button[aria-pressed="true"] { border-color: var(--accent); color: var(--accent); font-weight: 700; }
-#recPick { max-width: 100%; margin-bottom: .8rem; padding: .3rem; font: inherit; }
+#recPick { max-width: 100%; margin-bottom: .8rem; padding: .35rem .5rem; font: inherit; color: var(--ink); background: var(--panel-2); border: 1px solid var(--line); border-radius: 8px; }
 .formatcard pre { white-space: pre-wrap; font: .8rem/1.5 ui-monospace, Menlo, monospace; margin: 0; max-height: 75vh; overflow: auto; background: var(--panel-2); border-radius: 10px; padding: .8rem; }
 
 /* Progress */
@@ -1773,6 +1773,7 @@ function renderRecordings() {
   if (out !== recDrawn) { recDrawn = out; $("#recList").innerHTML = out; }
   const x = recOn.id && Runs.get(recOn.id);
   $("#recPlay").hidden = !recOn.id;
+  $("#recPlay").style.top = `${$(".top").offsetHeight + 6}px`; // stays in sight under the header while the list scrolls
   if (recOn.id) $("#recWhat").innerHTML = `<b>${escapeHTML(x ? x.meta.label || "Practice run" : "Deleted")}</b>${x ? ` <span class="muted">${recDay(x.t)}, ${new Date(x.t).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" })}</span>` : ""}${recOn.say ? `<div class="muted small">${recOn.say}</div>` : ""}`;
 }
 function closeRecording() {
