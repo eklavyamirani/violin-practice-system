@@ -20,6 +20,17 @@ request of its own. Format:
 - Revisit if: <what would change the answer>
 ```
 
+## 2026-12-29 · Every practice run is recorded, for 30 days unless it's preserved
+- Decided by: the owner, on 2026-12-29: "Yes. And add a page where I can listen to them and manage them. I think the retention should be 30 days unless I click "preserve"", to a proposal to record every run while signed in, keep them all on the server and the recent ones on the device; and: "the recording should be lazy loaded". Details: an agent session, on the owner's behalf.
+- Decision: this replaces the line of 2026-12-28 that a run's recording "stays in memory until the next run" and "is never saved". A finished run is recorded while signed in (`runs.js`), stored on the server, and deleted 30 days after it was made unless it's preserved. Signed out, nothing is recorded.
+- Decision: the server deletes them, not the app, so the 30 days also hold when nobody opens the app. It leaves no record of that: every copy's days are over by themselves, and it refuses one that is uploaded later.
+- Decision: devices know the whole list but download no audio until a recording is played. A device keeps the audio of its latest 20, and of any that the server doesn't have yet.
+- Decision: a run that's stopped or restarted isn't kept, because it has no results to go with. Fixes aren't recorded either: they are many short tries, not a run.
+- Decision: "Delete all of this day" and "Reset all progress" leave preserved recordings alone.
+- Decision: the connector no longer has its own storage server (`mcp/files.mjs`). The platform's (platform-kit) has served the recordings since 2026-12-29, and only that one knows the 30 days.
+- Rejected: every device keeps every recording, as with piece recordings: an hour of practice is about 40 MB. A deletion record for each expired recording: about 30 a day, and nothing would read them. Playing from the server while it loads: the player can't send the sign-in, and a run is under a megabyte or two. Keeping only the first, best and latest: the owner asked for every run; the page marks those three.
+- Revisit if: the owner misses recordings of stopped runs or fixes, 5 GB fills up within the 30 days, or a recording takes long to start on a slow connection.
+
 ## 2026-12-29 · Long recordings are uploaded in pieces
 - Decided by: the owner, "Yes" on 2026-12-29 to sending recordings in small pieces instead of a longer limit on the platform's proxy. Details: an agent session, on the owner's behalf.
 - Decision: a file over 512 KiB goes up in pieces of that size (`send` in `mirror.js`, `PATCH /files/…` in `mcp/files.mjs`). The proxy cuts every request after 60 seconds, which stopped a 10-minute recording (7 MB) below about 1 Mbit/s; a piece fits from 70 kbit/s up. After a lost connection the upload goes on from what the server has. Shorter files still go in one request.

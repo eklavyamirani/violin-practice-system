@@ -7,11 +7,7 @@
 //                       get a token for the resource, so this is what limits access)
 //   DATABASE_URL        the runtime role (database: runtime), the same role PostgREST runs as
 // Optional: MCP_EXTRA_AUDIENCES (comma list), PORT (default 8080), TZ (the player's time zone).
-// Recordings (files.mjs) are served only with both of:
-//   FILES_DIR           the volume they are kept on
-//   OIDC_AUDIENCE       the page's own Pocket ID client, whose tokens may use them (component oidc: true)
 export const MCP_PATH = "/mcp";
-export const FILES_PATH = "/files";
 export const METADATA_PATH = "/.well-known/oauth-protected-resource" + MCP_PATH;
 
 const list = (v) => String(v || "").split(",").map((x) => x.trim()).filter(Boolean);
@@ -32,7 +28,5 @@ export function settingsFromEnv(env = process.env) {
     metadataUrl: appUrl + METADATA_PATH,
     databaseUrl: env.DATABASE_URL,
     port: Number(env.PORT) || 8080,
-    pageAudience: env.OIDC_AUDIENCE || "",
-    filesDir: env.OIDC_AUDIENCE ? env.FILES_DIR || "" : "",
   };
 }

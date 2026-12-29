@@ -326,6 +326,21 @@ main { max-width: 1280px; margin: 0 auto; padding: 1rem; }
 .drow .acts button { border: 1px solid var(--line); background: var(--panel-2); border-radius: 8px; padding: .25rem .55rem; font-size: .8rem; }
 .drow .acts button.go { background: var(--accent); color: var(--accent-ink); border-color: var(--accent); font-weight: 700; }
 .drow .acts button.del { color: var(--bad); }
+.runrec { display: flex; flex-wrap: wrap; gap: .5rem .7rem; align-items: center; margin: .2rem 0 .9rem; }
+.runrec audio, .recplay audio { height: 36px; min-width: 240px; flex: 1 1 240px; max-width: 420px; }
+.rsay { display: flex; flex-wrap: wrap; gap: .5rem .7rem; align-items: center; }
+.runrec .btn { padding: .4rem .8rem; font-size: .88rem; }
+.recplay { position: sticky; top: 4rem; z-index: 2; display: flex; flex-wrap: wrap; gap: .4rem .8rem; align-items: center; background: var(--panel-2); border: 1px solid var(--line); border-radius: 10px; padding: .5rem .7rem; margin: .7rem 0; }
+.recplay[hidden] { display: none; }
+.recplay > div { flex: 1 1 200px; font-size: .88rem; }
+.recday { border-top: 1px solid var(--line); }
+.recday summary { cursor: pointer; padding: .7rem 0; }
+.recday .drow { padding-left: .9rem; }
+.recday .dayacts { display: flex; justify-content: flex-end; }
+.recday .dayacts .linkbtn { margin: 0; }
+.rtag { font-size: .7rem; font-weight: 600; border: 1px solid var(--line); border-radius: 999px; padding: .05rem .45rem; color: var(--muted); }
+.drow .acts button[aria-pressed="true"] { border-color: var(--accent); color: var(--accent); font-weight: 700; }
+#recPick { max-width: 100%; margin-bottom: .8rem; padding: .3rem; font: inherit; }
 .formatcard pre { white-space: pre-wrap; font: .8rem/1.5 ui-monospace, Menlo, monospace; margin: 0; max-height: 75vh; overflow: auto; background: var(--panel-2); border-radius: 10px; padding: .8rem; }
 
 /* Progress */
@@ -467,6 +482,7 @@ main { max-width: 1280px; margin: 0 auto; padding: 1rem; }
     <button data-tab="plan">Plan</button>
     <button data-tab="piece">Piece</button>
     <button data-tab="ear">Ear</button>
+    <button data-tab="recordings">Recordings</button>
     <button data-tab="drills">My drills</button>
     <button data-tab="progress">Progress</button>
     <button data-tab="how">Why it works</button>
@@ -656,6 +672,17 @@ main { max-width: 1280px; margin: 0 auto; padding: 1rem; }
   </section>
 
   <!-- PLAN -->
+  <!-- Practice recordings -->
+  <section id="tab-recordings" class="tab">
+    <div class="card">
+      <h2>Practice recordings</h2>
+      <p class="muted small" id="recNote"></p>
+      <select id="recPick" aria-label="Which recordings to show"></select>
+      <div class="recplay" id="recPlay" hidden><div id="recWhat"></div><audio id="recAudio" controls></audio></div>
+      <div id="recList"></div>
+    </div>
+  </section>
+
   <section id="tab-plan" class="tab">
     <div class="dgrid">
       <div style="display:grid;gap:1rem;align-content:start">
@@ -823,6 +850,7 @@ window.addEventListener("error", (e) => {
 <script src="plan.js"></script>
 <script src="piece.js"></script>
 <script src="takes.js"></script>
+<script src="runs.js"></script>
 <script src="works.js"></script>
 <script src="score.js"></script>
 <script src="rhythm.js"></script>
@@ -1309,11 +1337,12 @@ function startRun(seq) {
   const s = DB.settings, mode = modeOf(ex);
   if (mode === "tempo" && !ctx) { startAudio().then((ok) => ok && startRun(seq)); return; }
   if (piece) stopPiece();
-  stopHearing(); stopReplay(); endTake(); heard = null;
+  stopHearing(); stopReplay(); endTake(); dropRecording(); heard = null;
   calib = null; // starting a drill cancels a tuning that's still waiting for the A
   const P = ex.path ? pathLevel(ex) : null; // path skills are judged against their level's windows, not the medal tiers
   run = { ex, seq: seq || (ex.hunt ? buildHunt() : ex.notes), idx: 0, mode, tier: P ? (P.level === "learning" ? 1 : 2) : s.tier, tol: P ? P.L.window : TIERS[s.tier].tol,
-    results: [], combo: 0, maxCombo: 0, xp: 0, t0: performance.now() };
+    results: [], combo: 0, maxCombo: 0, xp: 0, t0: performance.now(), at: Date.now() };
+  if (Sync.signedIn()) { run.rec = recordMic(); run.recOf = Sync.person(); }
   if (ex.rhythm) {
     // One bar of clicks counts in; the notes are scored together once the last one has had its full length
     const beatMs = 60000 / s.bpm, bar = ex.rhythm.bar, clicks = clicksFor(ex);
@@ -1339,7 +1368,7 @@ function startRun(seq) {
 
 function stopRun() {
   markActivity();
-  run = null; endTake();
+  dropRecording(); run = null; endTake();
   stopMetronome(); $("#beatDot").hidden = true;
   $("#startBtn").textContent = "▶ Start"; $("#stopBtn").hidden = true; $("#hearBtn").hidden = !exById(DB.selected).rhythm;
   $("#holdArc").style.strokeDashoffset = 414.7;
@@ -1608,6 +1637,7 @@ function finishRun() {
   $("#startBtn").textContent = "▶ Start"; $("#stopBtn").hidden = true; $("#hearBtn").hidden = !ex.rhythm;
   $("#holdArc").style.strokeDashoffset = 414.7;
   showResults({ r, res, score, passed, medal, okN, avgAbs, path, levelUp: levelOf(DB.xp) > lvlBefore, newBest: score > prevBestScore && prevBestScore > 0 });
+  if (r.rec) keepRecording(r, DB.sessions[0]);
   renderAll();
 }
 
@@ -1653,9 +1683,128 @@ function stopHearing() {
   $("#hearBtn").textContent = "🔊 Hear it";
 }
 
+// ---------- Recordings of runs ----------
+// Every finished run is recorded while signed in, and kept by runs.js. This is the one on the results; the Recordings
+// tab has them all.
+let lastRec = null; // { id, url, state: "saving" | "kept" | "failed" }
+function dropRecording() { // before a new run, or when one is stopped before its end
+  if (run && run.rec) run.rec.stop();
+  if (lastRec && lastRec.url) URL.revokeObjectURL(lastRec.url);
+  lastRec = null;
+  $("#recAudio").pause(); // or the microphone hears it
+}
+async function keepRecording(r, s) {
+  const me = (lastRec = { id: r.at, url: null, state: "saving" }), sec = Math.round((performance.now() - r.rec.start) / 1000);
+  const blob = await r.rec.stop();
+  const ok = !!blob && (await Runs.add({ id: r.at, sub: r.recOf, blob, meta: { ex: recKey(r.ex.id).slice(0, 120), label: s.label.slice(0, 120), mode: r.rhythm ? "rhythm" : s.mode, tier: s.tier, score: s.score, avgAbs: Math.round(s.avgAbs * 10) / 10, sec, ...(s.bpm ? { bpm: s.bpm } : {}) } }));
+  if (lastRec !== me) return; // the next run has started
+  me.state = ok ? "kept" : "failed";
+  if (blob) me.url = URL.createObjectURL(blob);
+  renderLastRec();
+}
+const goesText = (x) => { const n = Runs.isKept(x) ? null : Runs.daysLeft(x, Date.now()); return n === null ? "preserved" : n < 2 ? "deleted within a day" : `deleted in ${n} days`; };
+const keepButton = (x, cls = "") => { const on = Runs.isKept(x); return `<button ${cls} data-act="keep" aria-pressed="${on}" title="${on ? `Tap to have it deleted ${Runs.DAYS} days after it was made` : `Keep it longer than ${Runs.DAYS} days`}">${on ? "★ Preserved" : "☆ Preserve"}</button>`; };
+function renderLastRec() {
+  const box = $("#runRec"), me = lastRec;
+  if (!box || !me || me.state === "saving") return;
+  const x = Runs.get(me.id);
+  if (!box.firstChild) {
+    box.innerHTML = `${me.url ? `<audio controls src="${me.url}" aria-label="This run's recording"></audio>` : ""}<div class="rsay"></div>`;
+    const a = box.querySelector("audio");
+    if (a) { findLength(a); a.onplay = () => { stopReplay(); heard = DB.selected; }; } // listening isn't playing: hands-free start waits for the button
+  }
+  const say = box.querySelector(".rsay");
+  if (me.state === "kept" && !x) { box.innerHTML = `<div class="rsay muted small">Recording deleted.</div>`; return; }
+  say.innerHTML = x ? `${keepButton(x, 'class="btn ghost"')} <span class="muted small">Recorded: ${goesText(x)}.</span>`
+    : `<span class="muted small">This run's recording couldn't be saved: this browser is out of space or doesn't allow it.${me.url ? " You can listen until the next run." : ""}</span>`;
+  const b = say.querySelector('[data-act="keep"]');
+  if (b) b.onclick = () => togglePreserve(me.id);
+}
+function togglePreserve(id) {
+  const x = Runs.get(id), on = Runs.isKept(x);
+  if (on && Runs.isOver({ ...x, want: false }, Date.now()) && !confirm(`This recording is more than ${Runs.DAYS} days old. If you stop preserving it, it's deleted now. Go ahead?`)) return;
+  Runs.preserve(id, !on);
+}
+
+// ---------- The Recordings tab ----------
+// The list is on every device; a recording's audio is loaded only when it's played
+const REC_MODES = { lock: "Lock-in", place: "Place", flow: "Flow", tempo: "Tempo", rhythm: "Rhythm" };
+let recOpen = null, recDrawn = "", recOn = { id: null, url: null, say: "" }; // recOpen: the days that are unfolded; recOn: what's in the player
+const recTab = () => $("#tab-recordings").classList.contains("active");
+function recAbout(list) {
+  if (!Sync.enabled()) return "This copy of the app has no sign-in, so your practice runs aren't recorded.";
+  const waiting = list.filter((x) => !x.sent).length, state = Mirror.state();
+  const has = list.length ? ` You have ${list.length} recording${list.length === 1 ? "" : "s"}, ${megabytes(list.reduce((a, x) => a + x.bytes, 0))}.` : "";
+  if (!Sync.signedIn()) return `Sign in (Progress tab) to record your practice runs. Signed out, nothing is recorded${list.length ? ", and you can listen only to what's still on this device" : ""}.${has}`;
+  return `Every run you finish is recorded and stored on the server, and the app opens the recordings only for your account. Each is deleted after ${Runs.DAYS} days unless you preserve it.${has}`
+    + (!waiting ? "" : state === "full" ? ` Your space on the server is full, so ${waiting} of them ${waiting === 1 ? "is" : "are"} on this device only. Deleting some makes room.`
+      : state === "off" ? ` This server doesn't store recordings, so ${waiting} of them ${waiting === 1 ? "is" : "are"} on this device only.`
+      : ` ${waiting} of them ${waiting === 1 ? "isn't" : "aren't"} on the server yet: ${waiting === 1 ? "it goes" : "they go"} there with the next sync.`);
+}
+const recDay = (t) => { const d = new Date(t), k = dayKey(d), y = new Date(); y.setDate(y.getDate() - 1); return k === dayKey() ? "Today" : k === dayKey(y) ? "Yesterday" : d.toLocaleDateString(undefined, { weekday: "long", month: "long", day: "numeric" }); };
+function recRow(x, marks) {
+  const m = x.meta, on = recOn.id === x.id && !$("#recAudio").paused;
+  const facts = [new Date(x.t).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" }), `${REC_MODES[m.mode] || "Run"}${m.bpm ? ` at ${m.bpm} BPM` : ""}`, m.score !== undefined && `${Math.round(m.score * 100)}%`,
+    m.avgAbs !== undefined && `${m.avgAbs.toFixed(1)}¢ average miss`, m.sec && PieceIO.clock(m.sec * 1000), megabytes(x.bytes), goesText(x), !x.sent && "not on the server yet"].filter(Boolean);
+  return `<div class="drow" data-id="${x.id}"><div><div class="nm">${escapeHTML(m.label || "Practice run")} ${(marks.get(x.id) || []).map((t) => `<span class="rtag">${t}</span>`).join(" ")}</div><div class="sub">${facts.join(" · ")}</div></div>
+    <div class="acts"><button data-act="play" class="${on ? "go" : ""}">${on ? "■ Stop" : "▶ Listen"}</button>${keepButton(x)}<button class="del" data-act="del">Delete</button></div></div>`;
+}
+function renderRecordings() {
+  if (!recTab()) return;
+  const list = Runs.list(), marks = Runs.marks(list), pick = $("#recPick"), was = pick.value || "all";
+  $("#recNote").textContent = recAbout(list);
+  // The drills by name, each with how many
+  const drills = new Map();
+  for (const x of list) { const d = drills.get(x.meta.ex) || { label: x.meta.label || "Practice run", n: 0 }; d.n++; drills.set(x.meta.ex, d); }
+  const nKept = list.filter(Runs.isKept).length;
+  const opts = [["all", `All recordings (${list.length})`], ["kept", `Preserved (${nKept})`], ...[...drills].sort((a, b) => a[1].label.localeCompare(b[1].label)).map(([ex, d]) => [`d:${ex}`, `${d.label} (${d.n})`])];
+  const html = opts.map(([v, t]) => `<option value="${escapeHTML(v)}">${escapeHTML(t)}</option>`).join("");
+  if (pick.dataset.html !== html) { pick.dataset.html = html; pick.innerHTML = html; }
+  pick.value = opts.some(([v]) => v === was) ? was : "all";
+  pick.hidden = !list.length;
+  const shown = pick.value === "all" ? list : pick.value === "kept" ? list.filter(Runs.isKept) : list.filter((x) => `d:${x.meta.ex}` === pick.value);
+  const days = new Map();
+  for (const x of shown) { const k = dayKey(new Date(x.t)); days.set(k, [...(days.get(k) || []), x]); }
+  if (!recOpen && days.size) recOpen = new Set([[...days.keys()][0]]);
+  const out = [...days].map(([k, l]) => {
+    const open = recOpen.has(k), loose = l.filter((x) => !Runs.isKept(x)).length;
+    return `<details class="recday" data-day="${k}" ${open ? "open" : ""}><summary><b>${recDay(l[0].t)}</b> <span class="muted small">· ${l.length} recording${l.length === 1 ? "" : "s"} · ${megabytes(l.reduce((a, x) => a + x.bytes, 0))}</span></summary>${open ? `${loose ? `<div class="dayacts"><button class="linkbtn" data-act="day">Delete ${loose === l.length ? `all ${l.length === 1 ? "" : `${l.length} `}of this day` : `the ${loose} not preserved`}</button></div>` : ""}${l.map((x) => recRow(x, marks)).join("")}` : ""}</details>`;
+  }).join("") || (list.length ? `<p class="muted">Nothing preserved yet. Tap ☆ Preserve on a recording to keep it longer than ${Runs.DAYS} days.</p>` : Sync.signedIn() ? `<p class="muted">Your next practice run will show up here.</p>` : "");
+  if (out !== recDrawn) { recDrawn = out; $("#recList").innerHTML = out; }
+  const x = recOn.id && Runs.get(recOn.id);
+  $("#recPlay").hidden = !recOn.id;
+  if (recOn.id) $("#recWhat").innerHTML = `<b>${escapeHTML(x ? x.meta.label || "Practice run" : "Deleted")}</b>${x ? ` <span class="muted">${recDay(x.t)}, ${new Date(x.t).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" })}</span>` : ""}${recOn.say ? `<div class="muted small">${recOn.say}</div>` : ""}`;
+}
+function closeRecording() {
+  const a = $("#recAudio");
+  a.pause(); a.removeAttribute("src"); a.load();
+  if (recOn.url) URL.revokeObjectURL(recOn.url);
+  recOn = { id: null, url: null, say: "" };
+}
+async function playRecording(id) {
+  const a = $("#recAudio");
+  if (recOn.id === id && recOn.url) { if (a.paused) a.play().catch(() => {}); else a.pause(); return; }
+  closeRecording(); // load() in the press itself is what lets iPhone and iPad play it once it has arrived
+  const me = (recOn = { id, url: null, say: "Loading…" });
+  renderRecordings();
+  let blob = null;
+  try {
+    blob = await Runs.audio(id);
+    me.say = blob ? "" : "This recording isn't there any more.";
+    if (!blob) Mirror.refresh();
+  } catch (e) { me.say = !Sync.signedIn() ? "This one is on the server only. Sign in to listen to it." : navigator.onLine ? "It couldn't be loaded. Try again." : "This one is on the server only. Go online to listen to it."; }
+  if (recOn !== me || !recTab()) return; // something else was chosen meanwhile
+  if (blob) {
+    me.url = URL.createObjectURL(blob);
+    a.src = me.url;
+    try { await a.play(); } catch (e) { if (recOn === me && e.name === "NotAllowedError") me.say = "Loaded. Press ▶ in the player."; }
+  }
+  renderRecordings();
+}
+
 // ---------- Your run, played back ----------
-// The microphone's samples during a rhythm run, so the results can play it next to the written rhythm. Kept in memory
-// until the next run and nowhere else (DECISIONS.md, 2026-12-28).
+// The microphone's samples during a rhythm run, so the results can play it next to the written rhythm. In memory until
+// the next run, apart from the recording that stays (keepRecording).
 let take = null, replay = null;
 const HEARD_MS = 20; // the part of the run's latency (latencyMs) that is the pitch detector's own, so not in the recording
 async function startTake(r) {
@@ -1686,8 +1835,9 @@ function endTake(T, R) {
 }
 // which: "yours", "written" or "both", with the click; or a note's number: yours, then the written one, without it
 function startReplay(r, which) {
-  const again = replay && replay.which === which;
+  const again = replay && replay.which === which, whole = $("#runRec audio");
   stopReplay();
+  if (whole) whole.pause();
   if (again && typeof which === "string") return; // the same button again stops it
   const c = earAudio(), T = r.tempo, R = r.rhythm, K = R.take, beatS = T.beatMs / 1000, nodes = [];
   const mine = (at, from, dur) => { // from: s after the first downbeat
@@ -2094,6 +2244,24 @@ function pieceKey() {
 }
 const pieceNoteName = () => { const k = pieceKey(); return k ? k.noteName : (m) => ["C", "C♯", "D", "E♭", "E", "F", "F♯", "G", "A♭", "A", "B♭", "B"][((m % 12) + 12) % 12] + (Math.floor(m / 12) - 1); };
 
+// Records what the microphone hears, in the browser's own format (WebM/Opus in Chrome, MP4/AAC in Safari), about 0.7 MB
+// a minute. → { start, stop() → a promise of the audio, or of null }; null where the browser can't record
+function recordMic() {
+  try {
+    const dest = ctx.createMediaStreamDestination(), input = inputNode, chunks = [], rec = new MediaRecorder(dest.stream, { audioBitsPerSecond: 96000 });
+    input.connect(dest);
+    rec.ondataavailable = (e) => e.data.size && chunks.push(e.data);
+    rec.start(1000);
+    return { start: performance.now(), stop: () => new Promise((res) => {
+      const done = () => { try { input.disconnect(dest); } catch (e) {} res(chunks.length ? new Blob(chunks, { type: rec.mimeType }) : null); };
+      if (rec.state === "inactive") return done();
+      rec.onstop = done; rec.stop();
+    }) };
+  } catch (e) { return null; }
+}
+// Chrome's recordings don't say how long they are until they've been read to the end once
+const findLength = (audio) => { audio.onloadedmetadata = () => { if (audio.duration === Infinity) { audio.ontimeupdate = () => { audio.ontimeupdate = null; audio.currentTime = 0; }; audio.currentTime = 1e7; } }; };
+
 async function startPiece() {
   stopThenNow(); if ($("#pcAudio")) $("#pcAudio").pause(); // or the microphone hears the last performance
   if (!(await startAudio())) return;
@@ -2109,16 +2277,8 @@ async function startPiece() {
     piece.start = first + P.bar * beatMs;
   }
   // Record the raw input so flagged moments can be played back
-  try {
-    const dest = ctx.createMediaStreamDestination();
-    inputNode.connect(dest);
-    piece.rec = new MediaRecorder(dest.stream, { audioBitsPerSecond: 96000 }); // the browser's own format (WebM/Opus in Chrome, MP4/AAC in Safari), about 0.7 MB a minute
-    const chunks = (piece.chunks = []);
-    piece.rec.ondataavailable = (e) => e.data.size && chunks.push(e.data); // the last chunk arrives after stopPiece clears `piece`
-    piece.rec.start(1000);
-    piece.recDest = dest;
-    piece.recStart = performance.now();
-  } catch (e) { piece.rec = null; }
+  piece.rec = recordMic();
+  piece.recStart = piece.rec && piece.rec.start;
   $("#pcStart").hidden = true; $("#pcStop").hidden = false;
   $("#pcClock").classList.add("rec");
   $("#pcStatus").textContent = P.metro ? "Count-in… then play" : "Recording. Play when you're ready.";
@@ -2161,10 +2321,7 @@ function stopPiece() {
     renderPieceReport(entry, audioURL);
     renderPieceHistory();
   };
-  if (p.rec && p.rec.state !== "inactive") {
-    p.rec.onstop = () => { try { p.recDest && inputNode.disconnect(p.recDest); } catch (e) {} finish(p.chunks.length ? new Blob(p.chunks, { type: p.rec.mimeType }) : null); };
-    p.rec.stop();
-  } else finish(null);
+  if (p.rec) p.rec.stop().then(finish); else finish(null);
 }
 const summaryTiming = (t) => (t.kind === "metronome" ? (t.onTimePct !== undefined ? `${t.onTimePct}% on time` : "") : t.steadinessPct !== undefined ? `pulse ${t.steadinessPct}% steady` : "");
 
@@ -2281,8 +2438,7 @@ function renderPieceReport(entry, audioURL) {
     const playFrom = (sec) => { audio.currentTime = Math.max(0, sec + entry.audioOffset - 1); audio.play(); clearTimeout(stopAt); stopAt = setTimeout(() => audio.pause(), 3500); };
     $("#pcReport").querySelectorAll("[data-t]").forEach((el) => (el.onclick = () => playFrom(+el.dataset.t)));
     audio.onplay = () => { const b = $('#pcThenNow [data-tn="stop"]'); if (b && !b.hidden) b.click(); };
-    // Chrome's recordings don't say how long they are until they've been read to the end once
-    audio.onloadedmetadata = () => { if (audio.duration === Infinity) { audio.ontimeupdate = () => { audio.ontimeupdate = null; audio.currentTime = 0; }; audio.currentTime = 1e7; } };
+    findLength(audio);
   }
   renderThenNow(entry);
 }
@@ -2352,7 +2508,7 @@ const keptNote = () => ({
   error: "Not all of your recordings are on the server yet. The app tries again with the next sync.",
   full: "Your space on the server is full, so new recordings stay on this device. Deleting some makes room.",
 }[Mirror.state()] || `Recordings are on this device only, and clearing the browser's data deletes them.${Sync.enabled() && !Sync.signedIn() ? " Sign in (Progress tab) to keep them on the server and your other devices." : ""}`);
-function renderKept() { renderPieceSpace(); $("#earKept").textContent = keptNote(); }
+function renderKept() { renderPieceSpace(); $("#earKept").textContent = keptNote(); renderRecordings(); }
 
 function syncPieceUI() {
   const P = pcS();
@@ -2850,6 +3006,7 @@ function showResults(o) {
       ${r.tempo ? `<div><b>${onTimeN}/${res.length}</b><span>${own ? `on your own beat (±${r.tempo.tolMs} ms); ${r.rhythm.summary.onClick} on the click` : `on time (±${r.tempo.tolMs} ms)`}</span></div>` : `<div><b>×${r.maxCombo}</b><span>best combo</span></div>`}
       <div><b>+${r.xp}</b><span>XP${o.levelUp ? " · LEVEL UP!" : ""} · ${secs}s</span></div>
     </div>
+    ${r.rec ? `<div class="runrec" id="runRec"></div>` : ""}
     ${untuned ? `<p class="versus">🎻 An open string was off, so some of this score is the tuning. <button class="txtbtn" data-tune>Check my tuning</button></p>` : ""}
     <div class="hf" id="hfRes" hidden></div>
     ${path ? pathResultsBody(path) : ""}
@@ -4243,7 +4400,7 @@ function renderAll() {
   const ex = exById(DB.selected);
   $("#exTitle").textContent = `${ex.group} · ${ex.name}`;
   if (!run) { renderIdle(); buildPath(); buildBoard(); }
-  renderProgress(); renderDrillsTab(); renderPlanTab(); renderPieceHistory(); syncPieceUI(); renderEar();
+  renderProgress(); renderDrillsTab(); renderPlanTab(); renderPieceHistory(); syncPieceUI(); renderEar(); renderRecordings();
 }
 
 // ---------- Wiring ----------
@@ -4252,6 +4409,7 @@ document.querySelectorAll(".tabs button").forEach((b) => (b.onclick = () => {
   document.querySelectorAll(".tab").forEach((t) => t.classList.toggle("active", t.id === "tab-" + b.dataset.tab));
   if (b.dataset.tab === "progress") renderProgress();
   if (b.dataset.tab === "ear") renderEar(); else { stopEarPlay(); earRecStop(); }
+  if (b.dataset.tab === "recordings") { Runs.open().then(renderRecordings); Mirror.refresh(); } else closeRecording();
 }));
 $("#startBtn").onclick = async () => { if (await startAudio()) startRun(); };
 $("#stopBtn").onclick = stopRun;
@@ -4303,7 +4461,7 @@ document.addEventListener("click", (e) => {
   else if (e.target.closest("[data-tunestop]")) { calib = null; renderIdle(); setMsg("Press Start (or Space) when you're ready."); }
 });
 $("#resetBtn").onclick = () => {
-  if (!confirm(`Erase all medals, XP, streak and note history?${Takes.count() ? " Your piece recordings go too." : ""}`)) return;
+  if (!confirm(`Erase all medals, XP, streak and note history?${Takes.count() ? " Your piece recordings go too." : ""}${Runs.list().length ? " Your practice recordings stay (Recordings tab)." : ""}`)) return;
   if (fix) stopFix(null);
   for (const x of DB.pieces || []) Mirror.removed("takes", x.id, x.id);
   const s = DB.settings; DB = defaults(); DB.settings = s; save(); renderAll();
@@ -4328,6 +4486,7 @@ $("#backupLoad").onchange = async (e) => {
 document.addEventListener("keydown", async (e) => {
   if (["INPUT", "SELECT", "TEXTAREA"].includes(e.target.tagName)) return;
   if (e.code === "Space") {
+    if (recTab()) return; // there it's for the player and its buttons
     e.preventDefault();
     if ($("#tab-piece").classList.contains("active")) return piece ? stopPiece() : startPiece();
     if (await startAudio()) startRun();
@@ -4377,6 +4536,31 @@ $("#pcHistory").onclick = async (e) => {
   if (b.dataset.act === "wipe" && confirm(`Delete this recording${Sync.person() ? " here, on the server and on your other devices" : " from this device"}? The analysis stays.`)) { if (await Takes.del([entry.id])) { Mirror.removed("takes", entry.id, entry.id); reopen(); } }
   if (b.dataset.act === "copy") copyText(JSON.stringify(entry.report, null, 2), b);
   if (b.dataset.act === "del" && confirm(`Delete this performance${Takes.has(entry.id) ? " and its recording" : ""}?`)) { DB.pieces = DB.pieces.filter((x) => x.id !== entry.id); save(); await Takes.del([entry.id]); Mirror.removed("takes", entry.id, entry.id); reopen(); }
+};
+
+Runs.onChange(() => { renderRecordings(); renderLastRec(); });
+$("#recPick").onchange = () => { recOpen = null; renderRecordings(); };
+findLength($("#recAudio"));
+for (const e of ["play", "pause", "ended"]) $("#recAudio").addEventListener(e, renderRecordings);
+$("#recList").addEventListener("toggle", (e) => { // a day folded or unfolded: its rows are drawn only then
+  const d = e.target.closest(".recday");
+  if (!d || !recOpen || recOpen.has(d.dataset.day) === d.open) return;
+  if (d.open) recOpen.add(d.dataset.day); else recOpen.delete(d.dataset.day);
+  renderRecordings();
+}, true);
+$("#recList").onclick = async (e) => {
+  const b = e.target.closest("button[data-act]");
+  if (!b) return;
+  const day = b.closest(".recday"), rows = [...day.querySelectorAll(".drow")].map((r) => Runs.get(+r.dataset.id)).filter(Boolean), row = b.closest(".drow"), x = row && Runs.get(+row.dataset.id);
+  const drop = async (l) => { if (l.some((y) => y.id === recOn.id)) closeRecording(); await Runs.remove(l.map((y) => y.id)); };
+  if (b.dataset.act === "day") {
+    const loose = rows.filter((y) => !Runs.isKept(y)), kept = rows.length - loose.length;
+    if (confirm(`Delete ${loose.length} recording${loose.length === 1 ? "" : "s"} from ${recDay(loose[0].t)}, here, on the server and on your other devices? Your results stay.${kept ? ` The ${kept} preserved ${kept === 1 ? "one stays" : "ones stay"} too.` : ""}`)) await drop(loose);
+  }
+  if (!x) return;
+  if (b.dataset.act === "play") playRecording(x.id);
+  if (b.dataset.act === "keep") togglePreserve(x.id);
+  if (b.dataset.act === "del" && confirm(`Delete this ${Runs.isKept(x) ? "preserved " : ""}recording here, on the server and on your other devices? The run's results stay.`)) await drop([x]);
 };
 
 $("#planFormatDoc").textContent = PlanIO.FORMAT_DOC;
@@ -4479,6 +4663,7 @@ Mirror.start({
     del: async (id) => EarLib.del(id),
     changed: () => { if (!earRec && !earPlaying) renderEar(); },
   },
+  runs: { open: Runs.open, round: Runs.round },
 }, renderKept);
 $("#syncBtn").onclick = () => (Sync.signedIn() ? Sync.signOut() : Sync.signIn());
 Sync.start({

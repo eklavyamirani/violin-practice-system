@@ -1,6 +1,6 @@
-// Run: npm --prefix mcp ci; node demo/test/server-files.mjs [--shots <dir>]
-// Recordings on the server and on every signed-in device, end to end: the real app in several browsers ("devices"), the real
-// server (mcp/server.mjs) with a real folder, a stand-in Pocket ID, scripted violin-like audio as the microphone.
+// Run: npm --prefix demo ci; npm --prefix mcp ci; node demo/test/server-files.mjs [--shots <dir>]
+// Piece recordings and the Ear tab's notes on the server and on every signed-in device, end to end (demo/test/devices.mjs
+// has the setup).
 //  1. A performance recorded on one device plays on another, byte for byte the same; an Ear tab note too.
 //  2. "Delete recording" on one device takes it from the server and the other device; the analysis stays.
 //  3. A performance deleted while offline is deleted everywhere once online.
@@ -10,84 +10,18 @@
 //  7. Recorded offline, the app doesn't claim it's on the server; recorded during a slow upload, it follows by itself.
 //  8. A long recording goes in pieces: when the connection drops, the upload continues where it stopped.
 //  9. A sign-in that can't be renewed now (offline, the sign-in service down) is kept; one that is refused ends.
-import { createRequire } from "node:module";
 import fs from "node:fs";
-import os from "node:os";
 import path from "node:path";
-import { fileURLToPath } from "node:url";
-import { serveStatic } from "../runner/static-server.mjs";
-import { writeWav } from "../kit/audio/synth.mjs";
-import { renderGlides } from "../kit/audio/glides.mjs";
-import * as mic from "../runner/fake-mic.mjs";
-import { startIdp } from "../../mcp/test/idp.mjs";
-import { createApp } from "../../mcp/server.mjs";
-import { AccessCheck, PageAccess } from "../../mcp/auth.mjs";
-import { FileStore } from "../../mcp/files.mjs";
+import { setUp } from "./devices.mjs";
 
-const require = createRequire(import.meta.url);
-let pw;
-try { pw = await import("playwright"); } catch { pw = require("playwright"); }
-const HERE = path.dirname(fileURLToPath(import.meta.url)), ROOT = path.resolve(HERE, "../..");
 const args = process.argv.slice(2), opt = (k) => { const i = args.indexOf(k); return i >= 0 ? args[i + 1] : null; };
 const SHOTS = opt("--shots");
 if (SHOTS) fs.mkdirSync(SHOTS, { recursive: true });
-const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "violin-server-files-")), DIR = path.join(tmp, "volume");
-fs.mkdirSync(DIR);
-let bad = 0;
-const check = (name, ok, got) => { console.log(`${ok ? "ok  " : "FAIL"} ${name}${ok ? "" : `: ${JSON.stringify(got)}`}`); if (!ok) bad++; };
-const wav = (name, notes) => { const f = path.join(tmp, `${name}.wav`); writeWav(f, renderGlides(notes)); return f; };
+const { DIR, wav, check, failed, world, idp, device: open, audioFiles, close } = await setUp("server-files"), { requests } = world;
 const TUNE = wav("tune", Array.from({ length: 40 }, (_, i) => ({ midi: [69, 71, 73, 74][i % 4], cents: 2, sec: 0.6 })));
 const LONG = wav("long", [{ rest: 1.5 }, { midi: 69, cents: 3, sec: 6 }]);
-
-// ---------- The platform's side ----------
-const idp = await startIdp(), docs = new Map(), requests = [];
-const access = { issuer: idp.issuer, pageAudience: "violin", audiences: ["x"], allowedGroups: ["x"], resource: "x", metadataUrl: "x" };
-const store = new FileStore(DIR, { keepFree: 0 });
-await store.start();
-const withFiles = createApp({ settings: access, access: new AccessCheck(access), store: {}, files: { access: new PageAccess(access), store } });
-const without = createApp({ settings: access, access: new AccessCheck(access), store: {} });
-let connector = withFiles, idpStatus = 200;
-const body = async (req) => { const l = []; for await (const c of req) l.push(c); return Buffer.concat(l).toString(); };
-const srv = await serveStatic(ROOT, { first(req, res, u) {
-  const p = u.pathname, json = (v) => { res.writeHead(200, { "content-type": "application/json" }); res.end(JSON.stringify(v)); };
-  if (p === "/runtime-config.json") return json({ oidcAuthority: `${srv.url}idp`, oidcClientId: "violin", oidcRedirectUri: srv.url }), true;
-  if (p === "/idp/.well-known/openid-configuration") return json({ token_endpoint: `${srv.url}idp/token` }), true;
-  if (p === "/idp/token" && idpStatus !== 200) { res.writeHead(idpStatus, { "content-type": "application/json" }); res.end('{"error":"invalid_grant"}'); return true; }
-  if (p === "/idp/token") return body(req).then(async (b) => json({ access_token: await idp.token({ sub: new URLSearchParams(b).get("refresh_token"), aud: "violin" }) })), true;
-  if (p.startsWith("/api/rpc/")) {
-    const sub = JSON.parse(Buffer.from(req.headers.authorization.split(".")[1], "base64url")).sub, cur = docs.get(sub) || { doc: null, version: 0 };
-    if (p.endsWith("get_state")) return json(cur), true;
-    return body(req).then((b) => {
-      const { doc, version } = JSON.parse(b);
-      if (version !== cur.version) return json({ status: "conflict", ...cur });
-      docs.set(sub, { doc, version: version + 1 });
-      json({ status: "ok", version: version + 1 });
-    }), true;
-  }
-  if (p === "/files" || p.startsWith("/files/")) { res.on("finish", () => requests.push(`${req.method} ${p} ${res.statusCode}`)); connector(req, res); return true; }
-} });
+const device = (sub, file = TUNE, o) => open(sub, file, o);
 const isTake = (x) => /^\d{10,}$/.test(x); // not an Ear tab note
-const audioFiles = () => fs.readdirSync(DIR, { recursive: true }).filter((f) => f.endsWith(".data")).map((f) => path.basename(f).split(".")[0]);
-
-// ---------- Devices ----------
-const browser = await pw.chromium.launch({ args: mic.chromiumArgs("inject") });
-async function device(sub, file = TUNE, { expired = false } = {}) {
-  const ctx = await browser.newContext({ viewport: { width: 820, height: 1100 }, deviceScaleFactor: 2 });
-  await mic.attach(ctx, "inject", file);
-  if (sub) {
-    const access = await idp.token({ sub, aud: "violin", ...(expired ? { exp: Math.floor(Date.now() / 1000) - 60 } : {}) });
-    await ctx.addInitScript((a) => { if (!localStorage.getItem("fingerboard-coach.auth")) localStorage.setItem("fingerboard-coach.auth", a); }, JSON.stringify({ access, refresh: sub, exp: Date.now() / 1000 + 9999 }));
-  }
-  const page = await ctx.newPage();
-  page.on("pageerror", (e) => { bad++; console.log("FAIL page error:", e.message); });
-  page.on("dialog", (d) => { page.asked = d.message(); d.accept(); });
-  page.open = async () => { await page.goto(`${srv.url}index.html`); await page.waitForFunction(() => typeof Mirror === "object" && typeof DB === "object" && Sync.enabled()); await page.evaluate(() => Promise.all([Takes.open(), EarLib.open()])); await page.click('.tabs button[data-tab="piece"]'); };
-  // One sync, as after a change or on coming back to the app, and the recordings' round after it
-  page.sync = async () => { await page.evaluate(async () => { Mirror.changed(); await Sync.syncNow(); }); await page.waitForTimeout(100); await page.waitForFunction(() => Mirror.state() !== "busy", null, { timeout: 15000 }); };
-  page.has = () => page.evaluate(() => ({ takes: Takes.ids(), ear: EarLib.all().map((x) => x.id), pieces: (DB.pieces || []).length, state: Mirror.state(), space: $("#pcSpace").textContent }));
-  await page.open();
-  return page;
-}
 const record = async (page, n) => {
   await page.fill("#pcTitle", "Test Tune");
   await page.click("#pcStart");
@@ -169,11 +103,11 @@ try {
   const s = await out.has();
   check("5. signed out: on the device only, and offers the sign-in", requests.length === before && /on this device only.*Sign in/.test(s.space), [s, requests.slice(before)]);
   if (SHOTS) await out.locator("#pcHistory").locator("..").screenshot({ path: path.join(SHOTS, "5-signed-out.png") });
-  connector = without;
+  world.storage = false;
   await other.fill("#pcTitle", "x"); await record(other, 1); await other.sync();
   const n = await other.has();
   check("5. a server without a volume: on the device only, no error", n.state === "off" && n.takes.length === 1 && /on this device only/.test(n.space) && !/Sign in/.test(n.space), n);
-  connector = withFiles;
+  world.storage = true;
 
   requests.length = 0;
   const late = await device("third", TUNE, { expired: true });
@@ -248,22 +182,20 @@ try {
   const gone1 = await later();
   check("9. offline: still signed in, and says it syncs later", gone1[0] && /Offline: will sync later/.test(gone1[1]) && !/Sign in/.test(gone1[2]), gone1);
   await away.context().setOffline(false);
-  for (idpStatus of [503, 404, 429]) {
+  for (world.idpStatus of [503, 404, 429]) {
     const x = await later();
-    check(`9. the sign-in service answers ${idpStatus}: still signed in`, x[0] && /Sync failed/.test(x[1]), x);
+    check(`9. the sign-in service answers ${world.idpStatus}: still signed in`, x[0] && /Sync failed/.test(x[1]), x);
   }
-  idpStatus = 200;
+  world.idpStatus = 200;
   const back = await later();
   check("9. and the next sync works", back[0] && /Synced/.test(back[1]), back);
-  idpStatus = 400;
+  world.idpStatus = 400;
   const refused = await later();
   check("9. a refused renewal signs out", !refused[0] && /on this device only.*Sign in/.test(refused[2]), refused);
-  idpStatus = 200;
+  world.idpStatus = 200;
 
 } finally {
-  await browser.close();
-  await srv.close(); idp.close();
-  fs.rmSync(tmp, { recursive: true, force: true });
+  await close();
 }
-console.log(bad ? `${bad} failed` : "all passed");
-process.exit(bad ? 1 : 0);
+console.log(failed() ? `${failed()} failed` : "all passed");
+process.exit(failed() ? 1 : 0);
