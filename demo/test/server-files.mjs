@@ -8,6 +8,7 @@
 //  5. Someone else signed in sees nothing. Signed out, or on a server without a volume, recordings stay on the device.
 //  6. A token that ran out is renewed in the middle of an upload.
 //  7. Recorded offline, the app doesn't claim it's on the server; recorded during a slow upload, it follows by itself.
+//  8. A long recording goes in pieces: when the connection drops, the upload continues where it stopped.
 import { createRequire } from "node:module";
 import fs from "node:fs";
 import os from "node:os";
@@ -205,6 +206,32 @@ try {
   await late.waitForFunction(() => Mirror.state() === "ok" && !localStorage.getItem("fingerboard-coach.files"), null, { timeout: 20000 }).catch(() => {});
   const third = fs.readdirSync(DIR).filter((d) => d !== ".tmp").map((d) => fs.readdirSync(path.join(DIR, d), { recursive: true }).filter((f) => f.endsWith(".data"))).find((l) => l.filter((f) => f.includes("takes")).length === 4);
   check("7. recorded during an upload: follows by itself; a refused deletion doesn't block it", !!third && (await late.has()).state === "ok", [third, await late.has(), await late.evaluate(() => localStorage.getItem("fingerboard-coach.files"))]);
+
+  const long = await device("fourth");
+  await record(long, 1); await long.sync();
+  const sent = [], longId = Date.now();
+  await long.route("**/files/takes/*", async (route) => {
+    const u = new URL(route.request().url()), n = (route.request().postDataBuffer() || "").length;
+    if (sent.length === 4) { sent.push("lost"); return route.abort("connectionreset"); } // 1 empty piece and 3 full ones got there
+    sent.push([route.request().method(), Number(u.searchParams.get("from")), n].join(" "));
+    if (sent.length === 8) await long.evaluate(() => Sync.syncNow()); // an ordinary sync during the upload
+    await route.continue();
+  });
+  await long.evaluate(async (id) => {
+    const audio = new Uint8Array(3e6).map((_, i) => (i * 31 + (i >> 8)) % 256);
+    DB.pieces = [{ ...DB.pieces[0], id }, ...DB.pieces]; save();
+    await Takes.put(id, new Blob([audio], { type: "audio/mp4" }));
+  }, longId);
+  await long.sync();
+  const K = 512 * 1024, half = [(await long.evaluate(() => Mirror.state())), audioFiles().includes(String(longId))];
+  check("8. the connection drops: not on the server yet, and the app doesn't say it is", half.join() === "error,false", half);
+  await long.sync();
+  check("8. and says so when it's done, also after a sync meanwhile", (await long.evaluate(() => Mirror.state())) === "ok", await long.has());
+  check("8. the next try continues where it stopped", audioFiles().includes(String(longId))
+    && sent.join() === ["PATCH 0 0", `PATCH 0 ${K}`, `PATCH ${K} ${K}`, `PATCH ${2 * K} ${K}`, "lost", "PATCH 0 0", `PATCH ${3 * K} ${K}`, `PATCH ${4 * K} ${K}`, `PATCH ${5 * K} ${3e6 - 5 * K}`].join(), sent);
+  const long2 = await device("fourth");
+  await long2.waitForFunction(() => Takes.count() === 2, null, { timeout: 15000 });
+  check("8. and it's the same on another device", (await hash(long2, longId)) === (await hash(long, longId)));
 } finally {
   await browser.close();
   await srv.close(); idp.close();

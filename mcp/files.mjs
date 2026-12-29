@@ -2,15 +2,18 @@
 //   GET    /files                      -> { files: [{ kind, id, t, type, bytes, stored, meta }], deleted: [{ kind, id, t }] }
 //   GET    /files/<kind>/<id>          -> the file
 //   PUT    /files/<kind>/<id>?t=<ms>   the file as the body; t is when it was recorded; X-File-Meta: URI-encoded JSON
+//   PATCH  /files/<kind>/<id>?t=<ms>&size=<bytes>&from=<offset>   one piece of a longer file, with PUT's headers
+//                                      -> { status: "part", have } until all of it is here; an empty piece only asks
 //   DELETE /files/<kind>/<id>?t=<ms>   t is when it was deleted
 // One version per id, and the newest t wins, so a repeated or late request changes nothing. A deletion is kept as a
 // record of its own: a device deletes its copy only when it reads one, never because a file isn't here. So a lost
 // or restored disk makes devices upload again, not delete.
 //
 // On disk: <dir>/<hash of iss and sub>/<kind>/<id>.json says what there is and names the data file next to it. It is
-// replaced by a rename once the data is on disk, so a file is there completely or not at all.
+// replaced by a rename once the data is on disk, so a file is there completely or not at all. What has come of a file
+// sent in pieces waits in <dir>/.tmp, so the upload goes on where a lost connection stopped it.
 import { createHash, randomUUID } from "node:crypto";
-import { createWriteStream } from "node:fs";
+import { constants, createWriteStream } from "node:fs";
 import * as fs from "node:fs/promises";
 import path from "node:path";
 import { Transform } from "node:stream";
@@ -22,6 +25,7 @@ export const KINDS = {
   ear: { id: /^\d{2,3}[GDAE]$/, types: ["audio/wav"] }, // the player's own notes for the Ear tab: Ear.spotId
 };
 const KEEP_DELETIONS = 365 * DAY;
+const MAX_PIECE = MiB; // held in memory
 
 export class FileError extends Error {
   constructor(status, message) { super(message); this.status = status; }
@@ -50,8 +54,13 @@ export class FileStore {
   }
   place(who, kind, id) {
     if (!Object.hasOwn(KINDS, kind) || !KINDS[kind].id.test(id)) throw new FileError(404, "no such file");
-    const dir = path.join(this.person(who), kind);
-    return { dir, info: path.join(dir, `${id}.json`) };
+    const person = this.person(who), dir = path.join(person, kind);
+    return { dir, info: path.join(dir, `${id}.json`), parts: `${path.basename(person)}.${kind}.${id}.` };
+  }
+  // Files that are coming in pieces: .tmp/<person>.<kind>.<id>.<t>.<size>.part, as long as what is here
+  async parts(prefix) {
+    const tmp = path.join(this.dir, ".tmp");
+    return (await fs.readdir(tmp)).filter((f) => f.startsWith(prefix)).map((f) => path.join(tmp, f));
   }
   time(t) {
     const n = /^\d{1,16}$/.test(t || "") ? Number(t) : 0;
@@ -94,12 +103,13 @@ export class FileStore {
     this.locks.set(key, quiet);
     try { return await mine; } finally { if (this.locks.get(key) === quiet) this.locks.delete(key); }
   }
-  async commit({ dir, info }, value, was) {
+  async commit({ dir, info, parts }, value, was) {
     const tmp = path.join(this.dir, ".tmp", `${randomUUID()}.part`);
     const h = await fs.open(tmp, "wx", 0o600);
     try { await h.writeFile(JSON.stringify(value)); await h.sync(); } finally { await h.close(); }
     await fs.rename(tmp, info);
     if (was && was.data && was.data !== value.data) await fs.rm(path.join(dir, was.data), { force: true });
+    for (const f of await this.parts(parts)) await fs.rm(f, { force: true });
   }
   // What's there already, when a change at time t is too late to count
   late(was, t) {
@@ -108,40 +118,80 @@ export class FileStore {
     throw new FileError(409, was.deleted ? "deleted" : "newer");
   }
 
-  async put(who, kind, id, { t, type, bytes, meta = null }, body) {
-    const at = this.place(who, kind, id), time = this.time(t);
+  allowed(kind, type, bytes) {
     if (!/^[\w/;=., "+-]{1,100}$/.test(type || "") || !KINDS[kind].types.includes(type.split(";")[0].trim().toLowerCase())) throw new FileError(415, "not a type kept here");
-    if (!Number.isSafeInteger(bytes) || bytes <= 0) throw new FileError(411, "Content-Length needed");
+    if (!Number.isSafeInteger(bytes) || bytes <= 0) throw new FileError(411, "its length is needed");
     if (bytes > this.maxFile) throw new FileError(413, "file too large");
-    const known = this.late(await this.info(at.info), time);
-    if (known) return known;
-
-    const key = this.person(who), coming = this.coming.get(key) || 0;
-    this.coming.set(key, coming + bytes); // before the first await, so uploads at the same time count each other
-    const tmp = path.join(this.dir, ".tmp", `${randomUUID()}.part`);
+  }
+  // Runs f if there is room for the file, which counts as the person's meanwhile
+  async room(who, { info, parts }, bytes, f) {
+    const key = this.person(who);
+    this.coming.set(key, (this.coming.get(key) || 0) + bytes); // before the first await, so uploads at the same time count each other
     try {
-      const used = (await this.all(who)).reduce((a, x) => a + (x.deleted || (x.kind === kind && x.id === id) ? 0 : x.bytes), 0);
+      let used = 0;
+      for (const x of await this.all(who)) if (!x.deleted && this.place(who, x.kind, x.id).info !== info) used += x.bytes;
+      for (const p of await this.parts(`${path.basename(key)}.`)) if (!path.basename(p).startsWith(parts)) used += (await fs.stat(p).catch(() => ({ size: 0 }))).size;
       if (used + this.coming.get(key) > this.maxPerson) throw new FileError(507, "your storage is full");
       const disk = await fs.statfs(this.dir);
       if (disk.bavail * disk.bsize - bytes < this.keepFree) throw new FileError(507, "the server's disk is full");
-      let n = 0;
-      const count = new Transform({ transform(c, _, next) { n += c.length; next(n > bytes ? new FileError(400, "more than Content-Length") : null, c); } });
-      await pipeline(body, count, createWriteStream(tmp, { flags: "wx", mode: 0o600, flush: true }));
-      if (n !== bytes) throw new FileError(400, "less than Content-Length");
-      return await this.change(who, async () => {
-        const was = await this.info(at.info), done = this.late(was, time);
-        if (done) return done;
-        await fs.mkdir(at.dir, { recursive: true, mode: 0o700 });
-        const data = `${id}.${time}.data`;
-        await fs.rename(tmp, path.join(at.dir, data));
-        await this.commit(at, { t: time, type, bytes, stored: this.now(), meta, data }, was);
-        return { status: "ok", t: time };
-      });
+      return await f();
     } finally {
-      await fs.rm(tmp, { force: true });
       const left = this.coming.get(key) - bytes;
       if (left > 0) this.coming.set(key, left); else this.coming.delete(key);
     }
+  }
+  // All of it is on disk at `from`: from here on it's the person's file. Inside change()
+  async keep(at, id, from, { t, type, bytes, meta }) {
+    const was = await this.info(at.info), done = this.late(was, t);
+    if (done) return done;
+    await fs.mkdir(at.dir, { recursive: true, mode: 0o700 });
+    const data = `${id}.${t}.data`;
+    await fs.rename(from, path.join(at.dir, data));
+    await this.commit(at, { t, type, bytes, stored: this.now(), meta, data }, was);
+    return { status: "ok", t };
+  }
+
+  async put(who, kind, id, { t: when, type, bytes, meta = null }, body) {
+    const at = this.place(who, kind, id), t = this.time(when);
+    this.allowed(kind, type, bytes);
+    const known = this.late(await this.info(at.info), t);
+    if (known) return known;
+    return this.room(who, at, bytes, async () => {
+      const tmp = path.join(this.dir, ".tmp", `${randomUUID()}.part`);
+      try {
+        let n = 0;
+        const count = new Transform({ transform(c, _, next) { n += c.length; next(n > bytes ? new FileError(400, "more than Content-Length") : null, c); } });
+        await pipeline(body, count, createWriteStream(tmp, { flags: "wx", mode: 0o600, flush: true }));
+        if (n !== bytes) throw new FileError(400, "less than Content-Length");
+        return await this.change(who, () => this.keep(at, id, tmp, { t, type, bytes, meta }));
+      } finally { await fs.rm(tmp, { force: true }); }
+    });
+  }
+
+  // A piece goes to its own place in the file, so one sent twice changes nothing. One that would leave a gap isn't written
+  async piece(who, kind, id, { t: when, type, size, from, meta = null }, body) {
+    const at = this.place(who, kind, id), t = this.time(when);
+    this.allowed(kind, type, size);
+    if (!Number.isSafeInteger(from) || from < 0) throw new FileError(400, "from must be a number of bytes");
+    const known = this.late(await this.info(at.info), t);
+    if (known) return known;
+    return this.room(who, at, size, async () => {
+      const chunks = [];
+      let n = 0;
+      for await (const c of body) { n += c.length; if (n > MAX_PIECE) throw new FileError(413, "piece too large"); chunks.push(c); }
+      if (from + n > size) throw new FileError(400, "more than size");
+      return this.change(who, async () => {
+        const done = this.late(await this.info(at.info), t);
+        if (done) return done;
+        const part = path.join(this.dir, ".tmp", `${at.parts}${t}.${size}.part`), h = await fs.open(part, constants.O_RDWR | constants.O_CREAT, 0o600);
+        let have;
+        try {
+          if (n && from <= (await h.stat()).size) { await h.write(Buffer.concat(chunks), 0, n, from); await h.sync(); }
+          have = (await h.stat()).size;
+        } finally { await h.close(); }
+        return have < size ? { status: "part", have } : this.keep(at, id, part, { t, type, bytes: size, meta });
+      });
+    });
   }
 
   // Also for a file that isn't here: a device may still hold a copy that it hasn't uploaded
@@ -186,8 +236,12 @@ export async function serveFiles(store, who, req, res) {
     if (req.method === "PUT") {
       return json(200, await store.put(who, kind, id, { t, type: req.headers["content-type"], bytes: Number(req.headers["content-length"]), meta: readMeta(req.headers["x-file-meta"]) }, req));
     }
+    if (req.method === "PATCH") {
+      if (Number(req.headers["content-length"]) > MAX_PIECE) throw new FileError(413, "piece too large"); // before reading any of it, so the answer arrives
+      return json(200, await store.piece(who, kind, id, { t, type: req.headers["content-type"], size: Number(url.searchParams.get("size")), from: Number(url.searchParams.get("from")), meta: readMeta(req.headers["x-file-meta"]) }, req));
+    }
     if (req.method === "DELETE") return json(200, await store.del(who, kind, id, t));
-    if (req.method !== "GET") return json(405, { error: "method not allowed" }, { Allow: "GET, PUT, DELETE" });
+    if (req.method !== "GET") return json(405, { error: "method not allowed" }, { Allow: "GET, PUT, PATCH, DELETE" });
     const { info, stream } = await store.get(who, kind, id);
     res.writeHead(200, { "Content-Type": info.type, "Content-Length": info.bytes, "Content-Disposition": "attachment", "X-Content-Type-Options": "nosniff",
       "Content-Security-Policy": "sandbox; default-src 'none'", "Cache-Control": "private, no-store" });

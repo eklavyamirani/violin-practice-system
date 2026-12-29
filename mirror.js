@@ -68,9 +68,22 @@
     if (!r.ok) throw new Refused(r.status);
     return r;
   }
+  // The proxy in front of the server allows a request one minute (app-platform record 0243), so a long recording goes in
+  // pieces, each quick enough from 70 kbit/s up. The first is empty: it asks how much an earlier try left there.
+  const PIECE = 512 * 1024;
+  async function send(path, { t, blob, meta }) {
+    const headers = { "Content-Type": blob.type, ...(meta ? { "X-File-Meta": encodeURIComponent(JSON.stringify(meta)) } : {}) };
+    if (blob.size <= PIECE) { await ask(`${path}?t=${t}`, { method: "PUT", body: blob, headers }); return; }
+    for (let have = 0, n = 0; ; n = PIECE) {
+      const r = await (await ask(`${path}?t=${t}&size=${blob.size}&from=${have}`, { method: "PATCH", body: blob.slice(have, have + n), headers })).json();
+      if (r.status === "ok") return;
+      if (n && r.have <= have) throw new Refused("pieces lost"); // the next round starts from what is there
+      have = r.have;
+    }
+  }
 
   async function round() {
-    if (busy) { again = true; return; }
+    if (busy) return; // what changes here meanwhile sets `again` itself
     if (!dirty && Date.now() - last < EVERY) return;
     busy = true; dirty = false;
     const changed = new Set();
@@ -102,7 +115,7 @@
         for (const id of p.forget) { await k.del(id); changed.add(kind); }
         await each(p.up, async (id) => {
           const x = await k.get(id);
-          if (x) await ask(`/${kind}/${id}?t=${x.t}`, { method: "PUT", body: x.blob, headers: { "Content-Type": x.blob.type, ...(x.meta ? { "X-File-Meta": encodeURIComponent(JSON.stringify(x.meta)) } : {}) } });
+          if (x) await send(`/${kind}/${id}`, x);
         });
         await each(p.down, async (x) => {
           const key = `${kind}/${x.id}/${x.t}`;
