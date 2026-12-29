@@ -20,6 +20,16 @@ request of its own. Format:
 - Revisit if: <what would change the answer>
 ```
 
+## 2026-12-28 · Recordings are also stored on the server, when signed in
+- Decided by: the owner, on 2026-12-28: "we need a feature in the violin practice system that allows us to store these blobs (annotated copies of sheet music I give to claude session, my recordings from practice sessions and ear training recordings server side", and "The plan looks fine, go ahead and implement" on a proposal with the design, the backups and the wording below. Details: an agent session, on the owner's behalf.
+- Decision: the rule of 2026-12-21, that audio stays on the device, becomes: "Recordings stay on your device unless you sign in. Signed in, they're also stored on the server, and the app opens them only for your account. Deleting one removes it from the app; encrypted backups drop it within about six months." It says the app opens them only for your account, because whoever runs the server could reach the files.
+- Decision: this first step covers what devices already keep: the last 10 piece recordings and the Ear tab's notes. Every practice run comes next, then photos of the page.
+- Decision: the connector's server (`mcp/files.mjs`) stores them, at `/files`, on a volume of the platform's encrypted data disk. It takes only the page's own token, and Claude's token can't open it.
+- Decision: every signed-in device keeps all of them, so they play offline and nothing changes where the app plays them (`mirror.js`).
+- Decision: a deletion is a record of its own on the server. A recording that is merely missing is never taken for a deleted one, so a cleared browser, or a server disk that was lost or restored, gets its recordings back instead of deleting the other copies.
+- Rejected: files in Postgres, because every database backup would carry the audio. Azure Blob directly: its own keys and backups, for space that isn't needed. A separate upload service: one more image, and it nearly fills a preview's memory. Shorter backups, about three weeks: six months also covers a recording deleted by accident. Keeping each file's list in the progress document: it's capped at 4 MiB, and a file and its entry could disagree.
+- Revisit if: someone the owner doesn't know gets an account, recordings come near 5 GB for one person, or a long recording fails to upload on a slow connection (uploads aren't resumed).
+
 ## 2026-12-28 · Several passages can be played as one part
 - Decided by: the owner, on 2026-12-28: "When I practice passages, I want to be able to select multiple passages so I can play a bigger part together". How: an agent session, on the owner's behalf.
 - Decision: a part is put together from the passages' own drills each time it's opened, so it follows them when they change. Only the choice of passages is saved. Its runs, medals and tempo are its own; "clean" still means a passage passed on its own.
@@ -84,6 +94,7 @@ request of its own. Format:
 - Revisit if: the owner records their own violin (#59), or the connector's tools change enough that the kept session no longer matches them.
 
 ## 2026-12-21 · Piece recordings are kept on the device, next to their analyses
+- Superseded in part (2026-12-28, entry above): when signed in, recordings are also stored on the server.
 - Decided by: the owner: issue #17, approved on 2026-11-19, and "I agree with your suggestions, go ahead and implement them" on 2026-12-21. Details: an agent session, on the owner's behalf.
 - Decision: the audio of the performances in `DB.pieces` (at most 10) is kept in its own IndexedDB database (`takes.js`), in the browser's own recording format at about 96 kbit/s. It is never synced or exported, like the Ear tab's recordings. Then and now plays an earlier performance of the same piece, then this one.
 - Decision: when the ten are full, the first performance of each of the last four pieces is the last to go (`PieceIO.keep`). With plain newest-first, a player who records daily would lose the "then" within two weeks.

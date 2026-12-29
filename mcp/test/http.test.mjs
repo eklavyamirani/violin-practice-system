@@ -2,35 +2,21 @@
 // server with a stub store, and the SDK's own MCP client.
 import test from "node:test";
 import assert from "node:assert/strict";
-import http from "node:http";
-import { generateKeyPair, exportJWK, SignJWT } from "jose";
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { StreamableHTTPClientTransport } from "@modelcontextprotocol/sdk/client/streamableHttp.js";
 import { createApp } from "../server.mjs";
 import { AccessCheck } from "../auth.mjs";
 import { fixture } from "./fixture.mjs";
+import { base, listen, startIdp } from "./idp.mjs";
 
-const listen = (handler) => new Promise((ok) => { const s = http.createServer(handler).listen(0, "127.0.0.1", () => ok(s)); });
-const base = (s) => `http://127.0.0.1:${s.address().port}`;
 const quiet = { info() {}, warn() {}, error() {} };
 
-let idp, app, issuer, appUrl, keys, reads, saved, docs;
+let idp, app, issuer, appUrl, reads, saved, docs;
 const users = { "user-1": ["platform-admins"], "user-2": ["platform-users"] };
 
 test.before(async () => {
-  keys = await generateKeyPair("RS256");
-  const jwk = { ...(await exportJWK(keys.publicKey)), kid: "k1", alg: "RS256", use: "sig" };
-  idp = await listen((req, res) => {
-    const json = (v) => { res.writeHead(200, { "Content-Type": "application/json" }); res.end(JSON.stringify(v)); };
-    if (req.url === "/.well-known/openid-configuration") return json({ issuer, jwks_uri: `${issuer}/jwks`, userinfo_endpoint: `${issuer}/userinfo` });
-    if (req.url === "/jwks") return json({ keys: [jwk] });
-    if (req.url === "/userinfo") {
-      const sub = JSON.parse(Buffer.from((req.headers.authorization || "").split(".")[1] || "", "base64url").toString() || "{}").sub;
-      return json({ sub, groups: users[sub] || [] });
-    }
-    res.writeHead(404).end();
-  });
-  issuer = base(idp);
+  idp = await startIdp(users);
+  issuer = idp.issuer;
   reads = [];
   saved = []; docs = {};
   const store = {
@@ -45,10 +31,7 @@ test.before(async () => {
 });
 test.after(() => { idp.close(); app.close(); });
 
-const token = (claims = {}, opts = {}) => new SignJWT({ ...claims })
-  .setProtectedHeader({ alg: "RS256", kid: "k1" })
-  .setIssuer(opts.iss || issuer).setSubject(opts.sub || "user-1").setAudience(opts.aud || `${appUrl}/mcp`)
-  .setIssuedAt().setExpirationTime(opts.exp || "5m").sign(keys.privateKey);
+const token = (claims = {}, opts = {}) => idp.token({ aud: `${appUrl}/mcp`, ...opts });
 
 const post = (auth) => fetch(`${appUrl}/mcp`, {
   method: "POST",

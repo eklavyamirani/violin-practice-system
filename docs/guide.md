@@ -203,9 +203,9 @@ Record yourself playing a whole piece; you don't need to enter the music. The ap
 - **Intonation:** each note against the nearest equal-tempered pitch, measured on the steady middle of the note (vibrato is measured at its centre). It also lists notes that are consistently sharp or flat, and notes outside the key if you pick one. With a key, it compares the notes after an out-of-key note with the same notes elsewhere, and the same notes going up and coming down (see *When it goes off*).
 - **Timing:** with the metronome on, each note against the click grid (beat, half, triplet or quarter beat) and any drift ahead of or behind the click. With it off, your own pulse, how steady it was, and the stretches where you sped up or slowed down.
 - **Moments to check**, each with a ▶ button that plays that spot of the recording. They work on kept performances too.
-- **Recordings are kept** with their analyses: the last 10 performances, on this device. When the list is full the oldest goes, except that the first performance of each of the last four pieces stays as long as it can. **▶ Listen** under *Past performances* opens one again.
+- **Recordings are kept** with their analyses: the last 10 performances. When the list is full the oldest goes, except that the first performance of each of the last four pieces stays as long as it can. **▶ Listen** under *Past performances* opens one again.
 - **Then and now:** when an earlier performance with the same name is on the device, the report offers to play it and then this one, 30 seconds of each or all of each. It starts with the earliest; pick another from the list.
-- The space the recordings use is shown under the list (roughly 0.7 MB a minute). **Delete recording** keeps the analysis; **Delete** removes both. Recordings are never synced and aren't in the progress file, and clearing the browser's data deletes them, so save one you want for good in another app as well.
+- The space the recordings use is shown under the list (roughly 0.7 MB a minute). **Delete recording** keeps the analysis; **Delete** removes both. Recordings aren't in the progress file. Where they're kept: see *Your recordings* under *Sync across devices*.
 - **📋 Copy report for Claude**, to talk through the performance and get drills for the weak spots.
 
 Calibrate timing once in the metronome panel of this tab. It listens across all four strings, so it has its own calibration, separate from Tempo mode's.
@@ -240,7 +240,7 @@ The **Your violin** card lists the recordings the current stage needs (both quiz
 
 - Each recording is played back retuned to the exact note (from its measured average pitch) and at a common loudness, so pitch and volume don't give the string away.
 - The drone is switched off while recording. With iPad mic mode on, Safari's voice processing changes the sound a little.
-- Recordings stay in this browser (IndexedDB, about 100 KB each). They aren't synced or in the progress file, and Reset all progress keeps them.
+- Recordings are about 100 KB each. They aren't in the progress file, and Reset all progress keeps them. Where they're kept: see *Your recordings* under *Sync across devices*.
 
 ## Custom drills with Claude
 
@@ -300,7 +300,17 @@ On the app platform (`eklavyamirani/app-platform`, record 0046) the **Progress**
 
 ### Progress file (backup, or moving to a preview)
 
+### Your recordings
+
+Your recordings stay on your device unless you sign in. Signed in, your piece recordings and the Ear tab's notes are also stored on the server, and the app opens them only for your account. Each of your signed-in devices keeps its own copy, so they play offline.
+
+- Deleting one removes it from the app: from this device and the server at once, or when you're next online, and from your other devices with their next sync. Encrypted backups of the server drop it within about six months.
+- Signed out, or on a copy of the app without a server, clearing the browser's data deletes them. Signed in, they come back with the next sync.
+- A piece recording that leaves the list of the last 10 is deleted from the server too, a day later.
+- Each person has 5 GB on the server. When it's full, new recordings stay on the device, and the Piece and Ear tabs say so.
+- The recording of a drill run isn't stored anywhere: it's gone with the next run.
+
 **Download progress** on the Progress tab saves everything that syncs (medals, note history, practice log, your drills, piece analyses) to a `fingerboard-coach/progress@1` JSON file. **Load progress file** replaces the progress on that copy of the app with the file's; the device's settings stay. Use it to keep a backup, or to try a preview (`violin-pr-<n>.app.ekkylab.uk`) with your real data. Previews have their own database seeded without anyone's data, so sign in on the preview, then load the file you downloaded from production. Nothing you do in the preview reaches production.
 
-How it works: `sync.js` (sign-in with PKCE, three-way merge against the last synced copy), `db/migrations/` (one row per person, row-level security, `api.get_state` / `api.put_state` served by the platform's PostgREST), `deploy/` (the web image), `.github/workflows/platform-images.yml` (images for the platform). `node test/sync.test.js` checks the merge.
+How it works: `sync.js` (sign-in with PKCE, three-way merge against the last synced copy), `mirror.js` and `mcp/files.mjs` (recordings), `db/migrations/` (one row per person, row-level security, `api.get_state` / `api.put_state` served by the platform's PostgREST), `deploy/` (the web image), `.github/workflows/platform-images.yml` (images for the platform). `node test/sync.test.js` checks the merge.
 

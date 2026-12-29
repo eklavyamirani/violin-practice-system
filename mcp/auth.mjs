@@ -5,6 +5,9 @@
 // 2. Pocket ID's userinfo for that token (cached five minutes) names the same subject and one of
 //    MCP_ALLOWED_GROUPS. Access tokens carry no groups, hence the second call.
 // Anything else is a 401 that names the RFC 9728 metadata, so Claude knows where to sign in.
+//
+// PageAccess is the other door, for /files (files.mjs): the page's own token, checked as PostgREST checks it for
+// /api (signature, iss, expiry, aud = this app's client). Neither token opens the other's door.
 import { createHash } from "node:crypto";
 import { createRemoteJWKSet, jwtVerify } from "jose";
 
@@ -33,20 +36,25 @@ export class AccessCheck {
     return this.discovery;
   }
 
-  // → { iss, sub, groups } or throws (the caller answers 401)
-  async verify(authorization) {
+  // The token's claims, if the platform's Pocket ID signed it for this audience
+  async claims(authorization, audience) {
     const m = /^Bearer\s+([A-Za-z0-9_\-.]+)$/.exec(authorization || "");
     if (!m) throw new AuthError("no bearer token");
     const token = m[1];
     const cfg = await this.config();
     let payload;
     try {
-      ({ payload } = await jwtVerify(token, this.jwks, { issuer: this.settings.issuer, audience: this.settings.audiences, algorithms: ["RS256", "ES256", "EdDSA", "PS256"] }));
+      ({ payload } = await jwtVerify(token, this.jwks, { issuer: this.settings.issuer, audience, algorithms: ["RS256", "ES256", "EdDSA", "PS256"] }));
     } catch (e) {
       throw new AuthError(`token refused: ${e.code || e.message}`);
     }
     if (!payload.sub) throw new AuthError("token has no subject");
+    return { token, cfg, payload };
+  }
 
+  // → { iss, sub, groups } or throws (the caller answers 401)
+  async verify(authorization) {
+    const { token, cfg, payload } = await this.claims(authorization, this.settings.audiences);
     const info = await this.userinfo(token, cfg.userinfo_endpoint);
     if (info.sub !== payload.sub) throw new AuthError("userinfo subject differs");
     if (!info.groups.some((g) => this.settings.allowedGroups.includes(g))) {
@@ -73,6 +81,14 @@ export class AccessCheck {
     if (this.cache.size > 1000) this.cache.clear();
     this.cache.set(key, { until: Date.now() + CACHE_MS, info });
     return info;
+  }
+}
+
+export class PageAccess extends AccessCheck {
+  // → { iss, sub } or throws
+  async verify(authorization) {
+    const { payload } = await this.claims(authorization, this.settings.pageAudience);
+    return { iss: payload.iss, sub: payload.sub };
   }
 }
 
