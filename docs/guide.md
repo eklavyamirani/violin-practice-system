@@ -118,7 +118,7 @@ A drill whose notes have lengths (`beats`) is a rhythm drill. It's for practisin
 - **Yours against the page**: the results write the notes out again with what you played under each: how far off in pitch (↑ sharp, ↓ flat, in cents), how far off in time (← early, → late, in ms), and how long a long note was held if it was cut short. A note is green when all of that was inside the target, amber when something was outside it, red when something was far outside.
   - **▶ Your run** plays what the microphone heard, **▶ As written** plays the drill, and **▶ Both together** lays one over the other, each with the click. Tap a note to hear yours and then the written one, with what was off in words.
   - After listening, hands-free start waits until you press **Again** or **Start**, so you can try the notes out.
-  - The recording of a run is kept in memory until the next run, on this device only. It isn't saved, synced or exported.
+  - These buttons work until the next run. Signed in, the run's recording is also kept: see *Recordings tab*.
 - **More** (under the staff) shows the rhythm in bars, written against played, how long each kind of note lasted (8th, quarter, half…), and the intonation chart.
 - The coach names the problem: long notes cut short (moving on early, or the sound fading while the next note still waits), long notes shrinking next to short ones, dotted rhythms played too even (the long:short ratio, 3 : 1 exact, about 2 : 1 for a triplet feel), and repeated notes that rush.
 - **Even, but not with the click**: when the notes fit a steady beat of your own better than the click's (up to about 10% faster or slower), the results say so ("Even, but 4% fast") and time each note against that beat, so one drift doesn't mark every note after it. Such a run can pass.
@@ -242,6 +242,19 @@ The **Your violin** card lists the recordings the current stage needs (both quiz
 - The drone is switched off while recording. With iPad mic mode on, Safari's voice processing changes the sound a little.
 - Recordings are about 100 KB each. They aren't in the progress file, and Reset all progress keeps them. Where they're kept: see *Your recordings* under *Sync across devices*.
 
+## Recordings tab
+
+While you're signed in, every practice run you finish is recorded. You can play it back on its results, and later on the **Recordings** tab, on any device where you're signed in.
+
+- **▶ Listen** loads that recording and plays it. The list itself loads no audio.
+- **☆ Preserve** keeps a recording. The others are deleted 30 days after they were made, and each says how many days it has left. Tap **★ Preserved** to let its days count again; if they're already over, it's deleted right away, after a question.
+- **Delete** removes one recording, and **Delete all of this day** the day's, except the preserved ones. Your results stay.
+- The menu shows all recordings, the preserved ones, or those of one drill. When a drill has several, its first, best (by score) and latest are marked.
+- What you preserve or delete on one device shows on the others when they next sync, or when you open the tab there. Without a connection it's done on this device now and on the server later.
+- A device keeps the audio of the latest 20 recordings, so those play offline. The older ones come from the server.
+- Not recorded: a run you stop before its end or restart, Fix this note and the other fixes, ear training answers, and anything while you're signed out.
+- A recording takes about 0.7 MB a minute. **Reset all progress** keeps your recordings.
+
 ## Custom drills with Claude
 
 The **My drills** tab lets you import drills written for you, for example by Claude after you describe a specific problem. It also exports reports so Claude can see how you did.
@@ -298,19 +311,19 @@ On the app platform (`eklavyamirani/app-platform`, record 0046) the **Progress**
 - If you practised on two devices before they synced, both are kept: XP, practice counts and plan minutes add up, runs from both devices are listed, and something you deleted on one device stays deleted unless you changed it on the other.
 - Without the platform (GitHub Pages, `python3 -m http.server`) there is no sign-in and nothing leaves the browser, as before.
 
-### Progress file (backup, or moving to a preview)
-
 ### Your recordings
 
-Your recordings stay on your device unless you sign in. Signed in, your piece recordings and the Ear tab's notes are also stored on the server, and the app opens them only for your account. Each of your signed-in devices keeps its own copy, so they play offline.
+Your recordings stay on your device unless you sign in. Signed in, they're also stored on the server, and the app opens them only for your account.
 
-- Deleting one removes it from the app: from this device and the server at once, or when you're next online, and from your other devices with their next sync. Encrypted backups of the server drop it within about six months.
-- Signed out, or on a copy of the app without a server, clearing the browser's data deletes them. Signed in, they come back with the next sync.
-- A piece recording that leaves the list of the last 10 is deleted from the server too, a day later.
-- Each person has 5 GB on the server. When it's full, new recordings stay on the device, and the Piece and Ear tabs say so.
-- The recording of a drill run isn't stored anywhere: it's gone with the next run.
+- **Piece recordings and the Ear tab's notes:** each of your signed-in devices keeps its own copy, so they play offline. A piece recording that leaves the list of the last 10 is deleted from the server too, a day later.
+- **Practice runs:** recorded only while you're signed in, and deleted 30 days after they were made unless you preserve them. See *Recordings tab*.
+- Deleting a recording removes it from the app: from this device and the server at once, or when you're next online, and from your other devices with their next sync. Encrypted backups of the server drop it within about six months. The same goes for one whose 30 days are over.
+- Signed out, or on a copy of the app without a server, clearing the browser's data deletes what's on it. Signed in, what the server has comes back with the next sync.
+- Each person has 5 GB on the server, more than 100 hours. When it's full, new recordings stay on the device, and the app says so.
+
+### Progress file (backup, or moving to a preview)
 
 **Download progress** on the Progress tab saves everything that syncs (medals, note history, practice log, your drills, piece analyses) to a `fingerboard-coach/progress@1` JSON file. **Load progress file** replaces the progress on that copy of the app with the file's; the device's settings stay. Use it to keep a backup, or to try a preview (`violin-pr-<n>.app.ekkylab.uk`) with your real data. Previews have their own database seeded without anyone's data, so sign in on the preview, then load the file you downloaded from production. Nothing you do in the preview reaches production.
 
-How it works: `sync.js` (sign-in with PKCE, three-way merge against the last synced copy), `mirror.js` and `mcp/files.mjs` (recordings), `db/migrations/` (one row per person, row-level security, `api.get_state` / `api.put_state` served by the platform's PostgREST), `deploy/` (the web image), `.github/workflows/platform-images.yml` (images for the platform). `node test/sync.test.js` checks the merge.
+How it works: `sync.js` (sign-in with PKCE, three-way merge against the last synced copy), `mirror.js`, `takes.js` and `runs.js` (recordings; the server for them is [platform-kit](https://github.com/eklavyamirani/platform-kit)'s, `kind: files` on the platform), `db/migrations/` (one row per person, row-level security, `api.get_state` / `api.put_state` served by the platform's PostgREST), `deploy/` (the web image), `.github/workflows/platform-images.yml` (images for the platform). `node test/sync.test.js` checks the merge.
 

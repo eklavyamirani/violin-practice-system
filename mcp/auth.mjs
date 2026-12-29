@@ -5,9 +5,6 @@
 // 2. Pocket ID's userinfo for that token (cached five minutes) names the same subject and one of
 //    MCP_ALLOWED_GROUPS. Access tokens carry no groups, hence the second call.
 // Anything else is a 401 that names the RFC 9728 metadata, so Claude knows where to sign in.
-//
-// PageAccess is the other door, for /files (files.mjs): the page's own token, checked as PostgREST checks it for
-// /api (signature, iss, expiry, aud = this app's client). Neither token opens the other's door.
 import { createHash } from "node:crypto";
 import { createRemoteJWKSet, jwtVerify } from "jose";
 
@@ -81,14 +78,6 @@ export class AccessCheck {
     if (this.cache.size > 1000) this.cache.clear();
     this.cache.set(key, { until: Date.now() + CACHE_MS, info });
     return info;
-  }
-}
-
-export class PageAccess extends AccessCheck {
-  // → { iss, sub } or throws
-  async verify(authorization) {
-    const { payload } = await this.claims(authorization, this.settings.pageAudience);
-    return { iss: payload.iss, sub: payload.sub };
   }
 }
 

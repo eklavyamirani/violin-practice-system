@@ -1,6 +1,7 @@
 // Recordings on the server and on every signed-in device (DECISIONS.md, 2026-12-28): piece recordings (takes.js) and
-// the Ear tab's notes. Each device keeps them all, so they play offline; the server (mcp/files.mjs) is where the
-// devices meet. Runs after each sync of the progress, so the server's list and DB.pieces belong together.
+// the Ear tab's notes. Each device keeps them all, so they play offline; the server (platform-kit's, at /files) is where
+// the devices meet. Runs after each sync of the progress, so the server's list and DB.pieces belong together.
+// Practice runs (runs.js) go through the same round, by rules of their own: a device doesn't keep them all.
 //
 // A recording is deleted from a device only when the server says it was deleted, and from the server only when someone
 // deleted it or it left the list of pieces. "It isn't there" never deletes anything: a cleared browser gets its
@@ -71,11 +72,12 @@
   // The proxy in front of the server allows a request one minute (app-platform record 0243), so a long recording goes in
   // pieces, each quick enough from 70 kbit/s up. The first is empty: it asks how much an earlier try left there.
   const PIECE = 512 * 1024;
-  async function send(path, { t, blob, meta }) {
+  async function send(path, { t, blob, meta, kept }) {
     const headers = { "Content-Type": blob.type, ...(meta ? { "X-File-Meta": encodeURIComponent(JSON.stringify(meta)) } : {}) };
-    if (blob.size <= PIECE) { await ask(`${path}?t=${t}`, { method: "PUT", body: blob, headers }); return; }
+    const q = `t=${t}${kept ? "&kept=1" : ""}`;
+    if (blob.size <= PIECE) { await ask(`${path}?${q}`, { method: "PUT", body: blob, headers }); return; }
     for (let have = 0, n = 0; ; n = PIECE) {
-      const r = await (await ask(`${path}?t=${t}&size=${blob.size}&from=${have}`, { method: "PATCH", body: blob.slice(have, have + n), headers })).json();
+      const r = await (await ask(`${path}?${q}&size=${blob.size}&from=${have}`, { method: "PATCH", body: blob.slice(have, have + n), headers })).json();
       if (r.status === "ok") return;
       if (n && r.have <= have) throw new Refused("pieces lost"); // the next round starts from what is there
       have = r.have;
@@ -111,7 +113,9 @@
       }
       for (const [kind, k] of Object.entries(kinds)) {
         await k.open();
-        const of = (l) => l.filter((x) => x.kind === kind), p = plan({ local: k.list(), remote: of(files), deleted: of(deleted), wanted: k.wanted, now });
+        const of = (l) => l.filter((x) => x.kind === kind);
+        if (k.round) { await k.round({ files: of(files), deleted: of(deleted), now, each, ask, send, removed: (id) => read().some((y) => same({ kind, id: String(id), sub }, y)) }); continue; }
+        const p = plan({ local: k.list(), remote: of(files), deleted: of(deleted), wanted: k.wanted, now });
         for (const id of p.forget) { await k.del(id); changed.add(kind); }
         await each(p.up, async (id) => {
           const x = await k.get(id);
@@ -141,10 +145,13 @@
   }
 
   root.Mirror = Object.assign(api, {
-    // kinds: { <kind>: { open(), list() → [{ id, t }], wanted(id), get(id) → { t, blob, meta }, put({ id, t, type, meta }, buf) → saved?, del(id), changed() } }
+    // kinds: { <kind>: { open(), round({ files, deleted, now, each, ask, send, removed }) } }, or for a kind that every device keeps
+    // { <kind>: { open(), list() → [{ id, t }], wanted(id), get(id) → { t, blob, meta }, put({ id, t, type, meta }, buf) → saved?, del(id), changed() } }
     start(k, onState) { kinds = k; listener = onState; Sync.onSynced(round); },
     // Something was recorded here
     changed() { dirty = true; if (busy) again = true; else if (state === "ok") set("wait"); Sync.changed(); },
+    // What other devices did, now rather than with the next sync
+    refresh() { dirty = true; Sync.syncNow(); },
     // The player deleted it (recordedAt: its t). Also when this device never had the audio, or is signed out for now
     removed(kind, id, recordedAt = 0) {
       const sub = Sync.person();

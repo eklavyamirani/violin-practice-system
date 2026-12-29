@@ -9,6 +9,7 @@
   },
   "dependencies": {
     "ffprobe-static": "3.1.0",
+    "platform-kit": "https://codeload.github.com/eklavyamirani/platform-kit/tar.gz/c87471d614b6efbd46cb1d8edff51c1e1e4dc293",
     "playwright": "1.64.1"
   },
   "optionalDependencies": {
