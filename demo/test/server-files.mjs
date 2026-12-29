@@ -9,6 +9,7 @@
 //  6. A token that ran out is renewed in the middle of an upload.
 //  7. Recorded offline, the app doesn't claim it's on the server; recorded during a slow upload, it follows by itself.
 //  8. A long recording goes in pieces: when the connection drops, the upload continues where it stopped.
+//  9. A sign-in that can't be renewed now (offline, the sign-in service down) is kept; one that is refused ends.
 import { createRequire } from "node:module";
 import fs from "node:fs";
 import os from "node:os";
@@ -45,12 +46,13 @@ const store = new FileStore(DIR, { keepFree: 0 });
 await store.start();
 const withFiles = createApp({ settings: access, access: new AccessCheck(access), store: {}, files: { access: new PageAccess(access), store } });
 const without = createApp({ settings: access, access: new AccessCheck(access), store: {} });
-let connector = withFiles;
+let connector = withFiles, idpStatus = 200;
 const body = async (req) => { const l = []; for await (const c of req) l.push(c); return Buffer.concat(l).toString(); };
 const srv = await serveStatic(ROOT, { first(req, res, u) {
   const p = u.pathname, json = (v) => { res.writeHead(200, { "content-type": "application/json" }); res.end(JSON.stringify(v)); };
   if (p === "/runtime-config.json") return json({ oidcAuthority: `${srv.url}idp`, oidcClientId: "violin", oidcRedirectUri: srv.url }), true;
   if (p === "/idp/.well-known/openid-configuration") return json({ token_endpoint: `${srv.url}idp/token` }), true;
+  if (p === "/idp/token" && idpStatus !== 200) { res.writeHead(idpStatus, { "content-type": "application/json" }); res.end('{"error":"invalid_grant"}'); return true; }
   if (p === "/idp/token") return body(req).then(async (b) => json({ access_token: await idp.token({ sub: new URLSearchParams(b).get("refresh_token"), aud: "violin" }) })), true;
   if (p.startsWith("/api/rpc/")) {
     const sub = JSON.parse(Buffer.from(req.headers.authorization.split(".")[1], "base64url")).sub, cur = docs.get(sub) || { doc: null, version: 0 };
@@ -232,6 +234,32 @@ try {
   const long2 = await device("fourth");
   await long2.waitForFunction(() => Takes.count() === 2, null, { timeout: 15000 });
   check("8. and it's the same on another device", (await hash(long2, longId)) === (await hash(long, longId)));
+  const away = await device("fifth");
+  await away.sync();
+  const later = async () => { // the token has run out
+    await away.evaluate(async () => {
+      const a = JSON.parse(localStorage.getItem("fingerboard-coach.auth"));
+      if (a) localStorage.setItem("fingerboard-coach.auth", JSON.stringify({ ...a, exp: 1 }));
+      Mirror.changed(); await Sync.syncNow();
+    });
+    return away.evaluate(() => [Sync.signedIn(), $("#syncStatus").textContent, keptNote()]);
+  };
+  await away.context().setOffline(true);
+  const gone1 = await later();
+  check("9. offline: still signed in, and says it syncs later", gone1[0] && /Offline: will sync later/.test(gone1[1]) && !/Sign in/.test(gone1[2]), gone1);
+  await away.context().setOffline(false);
+  for (idpStatus of [503, 404, 429]) {
+    const x = await later();
+    check(`9. the sign-in service answers ${idpStatus}: still signed in`, x[0] && /Sync failed/.test(x[1]), x);
+  }
+  idpStatus = 200;
+  const back = await later();
+  check("9. and the next sync works", back[0] && /Synced/.test(back[1]), back);
+  idpStatus = 400;
+  const refused = await later();
+  check("9. a refused renewal signs out", !refused[0] && /on this device only.*Sign in/.test(refused[2]), refused);
+  idpStatus = 200;
+
 } finally {
   await browser.close();
   await srv.close(); idp.close();
