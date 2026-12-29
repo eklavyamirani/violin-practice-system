@@ -13,6 +13,8 @@ Then open http://localhost:8765 and allow microphone access. Chrome and Safari b
 - **iPad:** turn on **iPad mic mode** in Settings. The iPad's raw mic (which gives the most accurate pitch on Mac and iPhone) comes through about 40 dB too quiet to use, so this switches to Safari's voice-processed mic.
 - `mic-check.html` runs a few microphone setups side by side and produces a report. Use it when the app can't hear the mic on a particular device.
 - `?sim` in the URL replaces the mic with a synthetic tone generator (useful for trying it without a violin).
+- GitHub runs every `test/*.test.js` and the connector's tests on each pull request (`.github/workflows/tests.yml`). The browser tests in `demo/test/` are run by hand.
+- `node test/page.test.js` checks that no function in `index.html` is declared twice: the second one would silently replace the first.
 - `node test/pitch.test.js` checks the pitch detector against synthesized violin-like tones (A3–B6).
 - `node test/piece.test.js` checks note splitting, intonation (including vibrato) and timing analysis on synthetic performances.
 - `node test/drills.test.js` checks drill import/export, including that every built-in drill exports and re-imports unchanged.
