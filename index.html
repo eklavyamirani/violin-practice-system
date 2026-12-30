@@ -1306,7 +1306,7 @@ async function startTuneCheck() {
   if (!(await startAudio())) return;
   if (run) stopRun();
   if (fix) stopFix(null);
-  $("#results").hidden = true;
+  closeResults();
   document.querySelector('.tabs button[data-tab="practice"]').click();
   calib = { strings: {}, start: performance.now() }; markActivity();
   hp.frequency.value = Math.min(RANGE.hp, 120); tuneHp = true;
@@ -1364,7 +1364,7 @@ function startRun(seq) {
   const s = DB.settings, mode = modeOf(ex);
   if (mode === "tempo" && !ctx) { startAudio().then((ok) => ok && startRun(seq)); return; }
   if (piece) stopPiece();
-  stopHearing(); stopReplay(); endTake(); dropRecording(); heard = null;
+  stopHearing(); closeResults(); endTake(); dropRecording(); heard = null;
   calib = null; // starting a drill cancels a tuning that's still waiting for the A
   const P = ex.path ? pathLevel(ex) : null; // path skills are judged against their level's windows, not the medal tiers
   run = { ex, seq: seq || (ex.hunt ? buildHunt() : ex.notes), idx: 0, mode, tier: P ? (P.level === "learning" ? 1 : 2) : s.tier, tol: P ? P.L.window : TIERS[s.tier].tol,
@@ -1384,7 +1384,6 @@ function startRun(seq) {
     run.tempo = { bpm: s.bpm, per: s.per, beatMs, slot, t0: first + countIn * beatMs, lat: latencyMs(), outLat: outLatencyMs(), tolMs: P ? P.L.onsetMs : timingTol(slot, s.tier), evalIdx: 0, counting: true, onTime: 0 };
     $("#beatDot").hidden = false;
   } else { stopMetronome(); $("#beatDot").hidden = true; }
-  $("#results").hidden = true;
   $("#startBtn").textContent = "↻ Restart"; $("#stopBtn").hidden = false; $("#hearBtn").hidden = true;
   buildPath(); buildBoard();
   newTarget(performance.now());
@@ -1719,6 +1718,13 @@ function dropRecording() { // before a new run, or when one is stopped before it
   if (lastRec && lastRec.url) URL.revokeObjectURL(lastRec.url);
   lastRec = null;
   $("#recAudio").pause(); // or the microphone hears it
+}
+// The one way to close the results: what plays there stops too, or it goes on unseen and the next run hears it
+function closeResults() {
+  $("#results").hidden = true;
+  const a = $("#runRec audio");
+  if (a) a.pause();
+  stopReplay();
 }
 async function keepRecording(r, s) {
   const me = (lastRec = { id: r.at, url: null, state: "saving" }), sec = Math.round((performance.now() - r.rec.start) / 1000);
@@ -2474,6 +2480,11 @@ function renderPieceReport(entry, audioURL) {
 // Then and now: an earlier performance of the same piece, then this one. One player for both, loaded before the press,
 // because iPhone and iPad only let a sound start from the press itself.
 let thenNow = null;
+function pausePieceAudio() { // the tab is left: the performance that's open, or then and now
+  const a = $("#pcAudio"), stop = $('#pcThenNow [data-tn="stop"]');
+  if (a) a.pause();
+  if (stop && !stop.hidden) stop.click();
+}
 function stopThenNow() { if (thenNow) { thenNow.audio.pause(); thenNow.urls.forEach((u) => URL.revokeObjectURL(u)); thenNow = null; } }
 async function renderThenNow(entry, pick) {
   stopThenNow();
@@ -2762,7 +2773,7 @@ async function startFix(kind, on = null, avg = 0) {
   const o = { kind, target: w.it, from, frame, tol: drillTol(ex), avg: w.avg, t: performance.now(), set: DB.settings.fixSet };
   fix = frame ? Fix.startFrame(o) : Fix.start(o);
   if (frame) fix.staff = { acc: staffSig(ex) };
-  $("#startBtn").hidden = true; $("#hearBtn").hidden = true; $("#results").hidden = true;
+  $("#startBtn").hidden = true; $("#hearBtn").hidden = true; closeResults();
   buildPath();
   setMsg(`${frame ? "Play the four notes one after the other, slowly, then stop." : fix.kind === "progression" ? `Play ${noteName(from.midi)} then ${noteName(w.it.midi)}, then stop.` : `Play ${noteName(w.it.midi)} on its own, then stop.`} ${fix.set} clean in a row, then a 10-second break.`);
   renderFix(performance.now());
@@ -3053,10 +3064,10 @@ function showResults(o) {
     </div>`;
   $("#results").hidden = false;
   if (r.rhythm) bindYours(r);
-  $("#rClose").onclick = () => { $("#results").hidden = true; renderIdle(); buildPath(); buildBoard(); };
+  $("#rClose").onclick = () => { closeResults(); renderIdle(); buildPath(); buildBoard(); };
   $("#rAgain").onclick = () => startRun();
-  if (stepOn) $("#rStep").onclick = () => { $("#results").hidden = true; workAct(stepOn.act); };
-  if (weak) $("#rPart").onclick = () => { $("#results").hidden = true; partOpen = false; selectEx(Works.drillId(curWork().passages[weak.pick.passage].drills[0])); };
+  if (stepOn) $("#rStep").onclick = () => { closeResults(); workAct(stepOn.act); };
+  if (weak) $("#rPart").onclick = () => { closeResults(); partOpen = false; selectEx(Works.drillId(curWork().passages[weak.pick.passage].drills[0])); };
   $("#rReport").onclick = (e) => copyText(JSON.stringify(buildReport(recKey(r.ex.id)), null, 2), e.target);
   const nb = $("#rNext"), mb = $("#rMove");
   const goNext = (seq) => { if (path) selectEx(`n:${next.nodeId}@${next.dir}`); else applyRec(next); startRun(seq); };
@@ -3311,7 +3322,7 @@ function selectEx(id, tier) {
     // The skill sets its own tempo and notes per beat
     const st = pathState(ex.nodeId);
     DB.settings.per = ex.per; DB.settings.bpm = st ? st.tempo : ex.startBpm;
-    applyRange(); save(); $("#results").hidden = true; renderAll();
+    applyRange(); save(); closeResults(); renderAll();
     return;
   }
   DB.settings.tier = tier || Math.min(3, ((exRec(id) || {}).best || 0) + 1);
@@ -3327,7 +3338,7 @@ function selectEx(id, tier) {
   }
   applyRange();
   save();
-  $("#results").hidden = true;
+  closeResults();
   renderAll();
 }
 
@@ -4512,6 +4523,8 @@ document.querySelectorAll(".tabs button").forEach((b) => (b.onclick = () => {
   if (b.dataset.tab === "progress") renderProgress();
   if (b.dataset.tab === "ear") renderEar(); else { stopEarPlay(); earRecStop(); }
   if (b.dataset.tab === "recordings") { Runs.open().then(renderRecordings); Mirror.refresh(); } else closeRecording();
+  if (b.dataset.tab !== "piece") pausePieceAudio();
+  if (b.dataset.tab !== "practice") stopHearing();
 }));
 $("#startBtn").onclick = async () => { if (await startAudio()) startRun(); };
 $("#stopBtn").onclick = stopRun;
@@ -4598,7 +4611,7 @@ document.addEventListener("keydown", async (e) => {
     if ($("#tab-piece").classList.contains("active")) return piece ? stopPiece() : startPiece();
     if (await startAudio()) startRun();
   }
-  if (e.code === "Escape") { if (!$("#results").hidden) $("#results").hidden = true; else if (fix) stopFix(); else if (run) stopRun(); }
+  if (e.code === "Escape") { if (!$("#results").hidden) closeResults(); else if (fix) stopFix(); else if (run) stopRun(); }
 });
 
 // Simulator: lets you try the app with synthetic tones (open with ?sim)

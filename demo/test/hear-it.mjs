@@ -92,6 +92,10 @@ try {
   check("3. trying the first note starts nothing", !s.run, s);
   if (SHOTS) await page.screenshot({ path: path.join(SHOTS, "2-after-hear-it.png") });
 
+  await page.click("#hearBtn"); await page.waitForFunction(() => !!hearing);
+  await page.click('.tabs button[data-tab="piece"]');
+  check("4. leaving the tab stops it", await page.evaluate(() => !hearing && !metro));
+  await page.click('.tabs button[data-tab="practice"]');
   await page.click("#hearBtn"); await page.waitForTimeout(300);
   await page.click("#startBtn"); await page.waitForTimeout(200); s = await state();
   check("4. Start in the middle of it: the run starts, the playing stops", s.run && !s.hearing, s);

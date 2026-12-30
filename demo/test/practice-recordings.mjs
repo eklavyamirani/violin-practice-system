@@ -1,4 +1,4 @@
-// Run: npm --prefix demo ci; npm --prefix mcp ci; node demo/test/practice-recordings.mjs [--engine webkit] [--part 1|2|3] [--shots <dir>]
+// Run: npm --prefix demo ci; npm --prefix mcp ci; node demo/test/practice-recordings.mjs [--engine webkit] [--part 1|2|3|4] [--shots <dir>]
 // Recordings of practice runs, end to end (demo/test/devices.mjs has the setup). Part 1:
 //  1. A finished run is recorded: it plays from the results, and is on the server with what it was. Listening doesn't start a run.
 //  2. A run that is stopped or restarted leaves no recording. Signed out, nothing is recorded.
@@ -11,6 +11,8 @@
 // Part 3:
 //  8. Someone else sees none of them, also in the same browser. An emptied server gets back what is here.
 //  9. A full server: the app says what is only here. A browser that can't record still scores the run.
+// Part 4:
+// 10. A recording that plays from the results stops when they go away, whichever way, before the next run listens.
 import fs from "node:fs";
 import path from "node:path";
 import { setUp } from "./devices.mjs";
@@ -200,8 +202,26 @@ async function part3() {
   check("9. a browser that can't record: scored as before", !(await tablet.$("#runRec")) && /%/.test(await tablet.innerText("#resultsBox .score")) && (await tablet.runs()).length === 3);
 }
 
+async function part4() {
+  const ipad = await device("fifth");
+  await ipad.evaluate(() => { const f = recordMic; recordMic = () => { window.__heard = !!window.__was && !window.__was.paused; return f(); }; });
+  const click = (s) => () => ipad.click(s), press = (k) => () => ipad.keyboard.press(k);
+  for (const [way, go, runs] of [["Again", click("#rAgain"), true], ["Space", press("Space"), true], ["Close", click("#rClose")], ["Escape", press("Escape")], ["choosing a drill", () => ipad.evaluate(() => selectEx(DB.selected))]]) {
+    if (await ipad.isVisible("#results")) await ipad.waitForFunction(() => !run); else await ipad.play();
+    await ipad.waitForSelector("#runRec audio");
+    await ipad.evaluate(() => { window.__was = $("#runRec audio"); __was.loop = true; __was.play(); });
+    check(`10. ${way}: it was playing`, await playing(ipad, "#runRec audio"));
+    await go();
+    await ipad.waitForTimeout(300);
+    const got = await ipad.evaluate(() => ({ stopped: __was.paused, results: !$("#results").hidden, run: !!run, heard: window.__heard }));
+    check(`10. ${way}: it stops${runs ? ", before the next run listens" : ""}`, got.stopped && !got.results && got.run === !!runs && (!runs || !got.heard), got);
+    await ipad.evaluate(() => __was.pause());
+    if (runs) await ipad.waitForFunction(() => !run && !$("#results").hidden, null, { timeout: 20000 });
+  }
+}
+
 try {
-  for (const [n, f] of [["1", part1], ["2", part2], ["3", part3]]) if (!PART || PART === n) await f();
+  for (const [n, f] of [["1", part1], ["2", part2], ["3", part3], ["4", part4]]) if (!PART || PART === n) await f();
 } finally { await close(); }
 console.log(failed() ? `${failed()} failed` : "all passed");
 process.exit(failed() ? 1 : 0);

@@ -2,7 +2,7 @@
 // Kept piece recordings, end to end: headless Chromium, the real app and MediaRecorder, scripted violin-like audio as its microphone.
 //  1. Two performances of a piece are recorded, kept on the device, and still there after a reload, with the space they use.
 //  2. A moment's or note's ▶ works on a kept performance after the reload.
-//  3. Then and now plays the earlier one, then this one.
+//  3. Then and now plays the earlier one, then this one. Leaving the tab stops what plays, and it plays again after coming back.
 //  4. The audio is in neither the progress document nor what is synced; a recording can be deleted on its own, and goes with its analysis.
 import { createRequire } from "node:module";
 import fs from "node:fs";
@@ -73,6 +73,16 @@ try {
   await page.waitForFunction(() => thenNow.at === 0 && !thenNow.audio.paused);
   await page.click('#pcThenNow [data-tn="stop"]');
   check("3. Stop stops", await page.evaluate(() => thenNow.audio.paused && thenNow.at === -1));
+  for (const [what, start, on] of [["a performance", () => $("#pcAudio").play(), () => !$("#pcAudio").paused], ["then and now", () => document.querySelector('[data-tn="all"]').click(), () => !thenNow.audio.paused && thenNow.at === 0]]) {
+    for (const time of ["leaving the tab stops it", "again after coming back"]) {
+      await page.evaluate(start); await page.waitForFunction(on, null, { timeout: 5000 });
+      await page.click('.tabs button[data-tab="practice"]');
+      await page.waitForTimeout(200);
+      check(`3. ${what}: ${time}`, await page.evaluate(() => $("#pcAudio").paused && thenNow.audio.paused));
+      await page.evaluate(() => { $("#pcAudio").pause(); thenNow.audio.pause(); });
+      await page.click('.tabs button[data-tab="piece"]');
+    }
+  }
 
   check("4. no audio in the progress document", await page.evaluate(() => !/blob:|"buf"|"audio"/.test(JSON.stringify(DB)) && Object.keys(DB.pieces[0]).sort().join() === "audioOffset,id,report"), await page.evaluate(() => Object.keys(DB.pieces[0])));
   await page.click('#pcHistory .drow >> nth=1 >> [data-act="wipe"]');
