@@ -20,6 +20,15 @@ request of its own. Format:
 - Revisit if: <what would change the answer>
 ```
 
+## 2026-12-29 · Pages of sheet music, added by hand
+- Decided by: the owner, on 2026-12-29: "Storage should continue to refuse Claude.", and on a way for Claude to hand in the copies it marks up: "Let's skip this feature. I will upload the pictures from the chat manually for now and depending on usage I will decide if this is worth improving". How: an agent session, on the owner's behalf.
+- Decision: a piece has **Pages**. The player adds photos and pictures, such as a copy that Claude marked up in a chat. They are kept like piece recordings: on every signed-in device and in the storage, until they or their piece are deleted (`pages.js`).
+- Decision: the storage takes only the app's own sign-in, as before. The connector has nothing for pages.
+- Decision: the app draws every picture afresh as a JPEG of at most 2400 pixels. That makes a camera photo small enough, and leaves its place and time behind.
+- Rejected for now: Claude handing its copy in through the connector. Connectors can't be given files from a chat, so it needs an upload address of its own, and only some chats may reach this server.
+- Known limit: a page added on one device while its piece is deleted on another stays in the storage, unseen.
+- Revisit if: adding pages by hand becomes a chore.
+
 ## 2026-12-29 · Every practice run is recorded, for 30 days unless it's preserved
 - Decided by: the owner, on 2026-12-29: "Yes. And add a page where I can listen to them and manage them. I think the retention should be 30 days unless I click "preserve"", to a proposal to record every run while signed in, keep them all on the server and the recent ones on the device; and: "the recording should be lazy loaded". Details: an agent session, on the owner's behalf.
 - Decision: this replaces the line of 2026-12-28 that a run's recording "stays in memory until the next run" and "is never saved". A finished run is recorded while signed in (`runs.js`), stored on the server, and deleted 30 days after it was made unless it's preserved. Signed out, nothing is recorded.

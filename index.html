@@ -386,6 +386,20 @@ main { max-width: 1280px; margin: 0 auto; padding: 1rem; }
 .modal[hidden] { display: none; }
 .mbox { background: var(--panel); border-radius: 18px; padding: 1.4rem; width: min(720px, 100%); max-height: 92vh; overflow: auto; box-shadow: 0 20px 60px rgba(0,0,0,.35); }
 .mhead { display: flex; align-items: center; gap: 1rem; margin-bottom: 1rem; }
+/* Pages of sheet music, over the whole window */
+.pages { position: fixed; inset: 0; z-index: 19; background: var(--bg); display: flex; flex-direction: column; }
+.pages[hidden] { display: none; }
+.pgbar { display: flex; align-items: center; gap: .5rem; flex-wrap: wrap; padding: .5rem .7rem; border-bottom: 1px solid var(--line); background: var(--panel); }
+.pgbar .pgname { flex: 1 1 10rem; min-width: 0; }
+.pgbar .small { margin: 0; }
+.pgbar button, .pgbar label { min-width: 44px; min-height: 40px; padding: .3rem .7rem; border: 1px solid var(--line); border-radius: 9px; background: var(--panel-2); font: inherit; font-size: .88rem; cursor: pointer; display: inline-flex; align-items: center; justify-content: center; }
+.pgbar label:focus-within { outline: 2px solid var(--accent); }
+.pgbar input { position: absolute; opacity: 0; width: 1px; height: 1px; }
+.pgbox { flex: 1; min-height: 0; overflow: auto; -webkit-overflow-scrolling: touch; display: flex; padding: .5rem; }
+.pgbox img { margin: auto; max-width: 100%; max-height: 100%; }
+.pgbox.big img { max-width: none; max-height: none; width: 200%; margin: 0; flex: none; align-self: flex-start; }
+.pgbox p { margin: auto; max-width: 34rem; text-align: center; }
+.pgnote { padding: .4rem .8rem; font-size: .8rem; color: var(--muted); }
 .medal-big { font-size: 3.4rem; animation: medal .8s cubic-bezier(.2,1.6,.4,1); }
 @keyframes medal { from { transform: scale(0) rotate(-40deg); } }
 .mhead .score { font-size: 2.4rem; font-weight: 800; margin-left: auto; }
@@ -819,6 +833,18 @@ main { max-width: 1280px; margin: 0 auto; padding: 1rem; }
 </main>
 
 <div class="modal" id="results" hidden><div class="mbox" id="resultsBox"></div></div>
+<div class="pages" id="pages" role="dialog" aria-modal="true" aria-labelledby="pgTitle" hidden>
+  <div class="pgbar">
+    <div class="pgname"><b id="pgTitle"></b><div class="muted small" id="pgName"></div></div>
+    <button data-pg="prev" aria-label="Previous page">‹</button><span id="pgAt" class="small" aria-live="polite"></span><button data-pg="next" aria-label="Next page">›</button>
+    <button data-pg="big" aria-pressed="false">Larger</button>
+    <label>＋ Add a page<input type="file" id="pgFile" accept="image/*" multiple></label>
+    <button data-pg="del">Delete</button>
+    <button data-pg="close">Close</button>
+  </div>
+  <div class="pgbox" id="pgBox"></div>
+  <div class="pgnote" id="pgNote"></div>
+</div>
 
 <div id="simPanel" hidden>
   <b>Simulator (?sim)</b>
@@ -851,6 +877,7 @@ window.addEventListener("error", (e) => {
 <script src="piece.js"></script>
 <script src="takes.js"></script>
 <script src="runs.js"></script>
+<script src="pages.js"></script>
 <script src="works.js"></script>
 <script src="score.js"></script>
 <script src="rhythm.js"></script>
@@ -1942,7 +1969,7 @@ function hfAssign(order) {
 }
 // What playing a note would start right now: Again / Next / Move on on the results, else the selected drill
 function hfCands() {
-  if (!DB.settings.handsFree || run || fix || calib || tcal || piece || hearing || replay || !$("#tab-practice").classList.contains("active")) return null;
+  if (!DB.settings.handsFree || run || fix || calib || tcal || piece || hearing || replay || pg || !$("#tab-practice").classList.contains("active")) return null;
   if (!$("#results").hidden) return heard === DB.selected ? null : hfResults; // played it back: they may be trying it out
   const ex = exById(DB.selected);
   if (!ex || heard === ex.id) return null; // just listened to it: they may be trying it out
@@ -2501,15 +2528,15 @@ function renderPieceHistory() {
 function renderPieceSpace() {
   $("#pcSpace").textContent = Takes.count() ? `${Takes.count()} recording${Takes.count() === 1 ? "" : "s"} on this device, ${megabytes(Takes.total())}. ${keptNote()}` : "";
 }
-// Where recordings are kept, for the Piece and Ear tabs
-const keptNote = () => ({
-  ok: "Your recordings are also on the server, for your other devices. The app opens them only for your account.",
-  wait: "New recordings go to the server and your other devices with the next sync.",
-  busy: "Copying recordings between this device and the server…",
-  error: "Not all of your recordings are on the server yet. The app tries again with the next sync.",
-  full: "Your space on the server is full, so new recordings stay on this device. Deleting some makes room.",
-}[Mirror.state()] || `Recordings are on this device only, and clearing the browser's data deletes them.${Sync.enabled() && !Sync.signedIn() ? " Sign in (Progress tab) to keep them on the server and your other devices." : ""}`);
-function renderKept() { renderPieceSpace(); $("#earKept").textContent = keptNote(); renderRecordings(); }
+// Where recordings are kept, for the Piece and Ear tabs; what: "pages" for those of a piece
+const keptNote = (what = "recordings") => ({
+  ok: `Your ${what} are also on the server, for your other devices. The app opens them only for your account.`,
+  wait: `New ${what} go to the server and your other devices with the next sync.`,
+  busy: `Copying ${what} between this device and the server…`,
+  error: `Not all of your ${what} are on the server yet. The app tries again with the next sync.`,
+  full: `Your space on the server is full, so new ${what} stay on this device. Deleting some makes room.`,
+}[Mirror.state()] || `${what[0].toUpperCase()}${what.slice(1)} are on this device only, and clearing the browser's data deletes them.${Sync.enabled() && !Sync.signedIn() ? " Sign in (Progress tab) to keep them on the server and your other devices." : ""}`);
+function renderKept() { renderPieceSpace(); $("#earKept").textContent = keptNote(); renderRecordings(); renderPages(); }
 
 function syncPieceUI() {
   const P = pcS();
@@ -3622,7 +3649,7 @@ function renderWork() {
   $("#workInfo").innerHTML = `${DB.works.length > 1 ? `<select id="workSel" aria-label="Piece">${DB.works.map((x) => `<option value="${x.id}" ${x === w ? "selected" : ""}>${escapeHTML(x.title)}</option>`).join("")}</select>` : `<b>${escapeHTML(w.title)}</b>`}
     <div class="muted">${[w.composer, w.key, w.goal].filter(Boolean).map(escapeHTML).join(" · ")}</div>
     <div class="bar"><i style="width:${(g.clean / g.total) * 100}%"></i></div>
-    <div class="muted">${g.clean} of ${g.total} passages clean. <button class="txtbtn" data-w="record">Record a run-through</button>${src ? ` · <a href="${escapeHTML(src)}" target="_blank" rel="noopener noreferrer">The music ↗</a>` : ""} · <button class="txtbtn" data-w="add">Add a piece</button></div>`;
+    <div class="muted">${g.clean} of ${g.total} passages clean. <button class="txtbtn" data-w="record">Record a run-through</button> · <button class="txtbtn" data-w="pages">${pagesLabel(w)}</button>${src ? ` · <a href="${escapeHTML(src)}" target="_blank" rel="noopener noreferrer">The music ↗</a>` : ""} · <button class="txtbtn" data-w="add">Add a piece</button></div>`;
   const sel = $("#workSel");
   if (sel) sel.onchange = () => openWork(DB.works.find((x) => String(x.id) === sel.value));
 
@@ -3639,6 +3666,78 @@ function renderWork() {
     ${onward ? `<div class="tnext">✓ That's a good session. Stop here, or go on:</div><button class="go" data-w="next" data-id="${onward.id}" data-tier="${onward.tier}">${escapeHTML(recLabel(onward))}</button>` : ""}
     ${Works.places(w).length > 1 ? `<button class="more-parts" data-w="parts">Play several passages together…</button>` : ""}`;
 }
+// The piece's sheet music (pages.js)
+let pg = null; // open: { work, id: the page on screen, url, big, say }
+const pagesLabel = (w) => { const n = Pages.of(w.id).length; return n ? `Pages (${n})` : "Pages"; };
+function openPages(w) {
+  if (run) stopRun();
+  const l = Pages.of(w.id);
+  pg = { work: w.id, id: l.length ? l[0].id : null, url: null, big: false, say: "" };
+  $("#pages").hidden = false;
+  renderPages();
+  $("#pages [data-pg=close]").focus();
+  Mirror.refresh(); // one may just have been added on another device
+}
+function closePages() {
+  if (pg.url) URL.revokeObjectURL(pg.url);
+  pg = null; $("#pages").hidden = true; $("#pgBox").innerHTML = "";
+}
+function renderPages() {
+  const w = curWork(), b = $('#workInfo [data-w="pages"]');
+  if (b && w) b.textContent = pagesLabel(w);
+  if (!pg) return;
+  const work = DB.works.find((x) => x.id === pg.work);
+  if (!work) return closePages(); // deleted on another device
+  const l = Pages.of(work.id), had = Math.max(0, pg.at || 0);
+  let i = l.findIndex((x) => x.id === pg.id);
+  if (i < 0) { i = Math.min(had, l.length - 1); pg.id = i < 0 ? null : l[i].id; } // deleted: the one after it
+  pg.at = i;
+  const x = l[i];
+  $("#pgTitle").textContent = work.title;
+  $("#pgName").textContent = x ? `Added ${new Date(x.id).toLocaleDateString()}` : "";
+  $("#pgAt").textContent = l.length > 1 ? `${i + 1} of ${l.length}` : "";
+  for (const [k, hide, off] of [["prev", l.length < 2, i <= 0], ["next", l.length < 2, i === l.length - 1], ["big", !x], ["del", !x]]) { const e = $(`#pages [data-pg="${k}"]`); e.hidden = hide; e.style.display = hide ? "none" : ""; e.disabled = !!off; }
+  $('#pages [data-pg="big"]').textContent = pg.big ? "Whole page" : "Larger"; $('#pages [data-pg="big"]').setAttribute("aria-pressed", pg.big);
+  $("#pgBox").classList.toggle("big", pg.big && !!x);
+  $("#pgNote").textContent = [pg.say, l.length ? keptNote("pages") : ""].filter(Boolean).join(" ");
+  if (!x) { $("#pgBox").innerHTML = `<p class="muted">No pages yet. Add a photo of your sheet music, or a marked-up copy you saved from a chat with Claude.</p>`; pg.shown = null; return; }
+  if (pg.shown !== x.id) showPage(x);
+}
+async function showPage(x) {
+  const me = pg;
+  me.shown = x.id;
+  const blob = await Pages.picture(x.id);
+  if (pg !== me || me.shown !== x.id) return; // closed, or turned the page
+  if (me.url) URL.revokeObjectURL(me.url);
+  me.url = blob && URL.createObjectURL(blob);
+  $("#pgBox").innerHTML = blob ? `<img alt="Sheet music" src="${me.url}">` : `<p class="muted">This device lost the picture. Reload the app while you're signed in to get it again.</p>`;
+  $("#pgBox").scrollTo(0, 0);
+}
+function turnPage(by) { const x = pg && Pages.of(pg.work)[pg.at + by]; if (x) { pg.id = x.id; pg.say = ""; renderPages(); } }
+$("#pages").onclick = async (e) => {
+  const b = e.target.closest("[data-pg]");
+  if (!b || !pg) return;
+  const act = b.dataset.pg;
+  if (act === "close") return closePages();
+  if (act === "prev" || act === "next") return turnPage(act === "next" ? 1 : -1);
+  if (act === "big") { pg.big = !pg.big; return renderPages(); }
+  if (act === "del" && confirm(`Delete this page${Sync.person() ? " here, on the server and on your other devices" : " from this device"}?`)) await Pages.remove([pg.id]);
+};
+$("#pgFile").onchange = async (e) => {
+  const files = [...e.target.files], me = pg;
+  e.target.value = "";
+  if (!me || !files.length) return;
+  me.say = "Adding…"; renderPages();
+  const wrong = [], had = new Set(Pages.of(me.work).map((x) => x.id));
+  for (const f of files) { const w = await Pages.add(me.work, f); if (w) wrong.push(w); }
+  me.say = wrong.join(" ");
+  const first = Pages.of(me.work).find((x) => !had.has(x.id));
+  if (first) me.id = first.id;
+  renderPages();
+};
+Pages.onChange(renderPages);
+Pages.open().then(renderPages);
+
 // Step 2, the one spot: the note that keeps landing off (the Watch line's), else the passage's least-learned extra drill, else slower
 function workSpot(P) {
   const ex = exById(Works.drillId(P.drills[0])), w = ex && Fix.watchOut(ex.notes, DB.notes);
@@ -3652,6 +3751,7 @@ async function workAct(act, b) {
   const w = curWork();
   if (!w) return;
   if (act === "open") return openWork(w);
+  if (act === "pages") return openPages(w);
   if (act === "parts") { // starts from the passage on screen
     const k = w.passages.findIndex((x) => x.drills.some((t) => Works.drillId(t) === DB.selected)), at = Works.places(w).find((p) => p.passage === k);
     partOpen = true; DB.settings.part = null;
@@ -3704,8 +3804,9 @@ $("#workList").onclick = (e) => {
     copyText(JSON.stringify({ format: Works.FORMAT, ...x, passages: x.passages.map(({ id: _, ...p }) => ({ ...p, drills: p.drills.map((t) => DB.custom.find((c) => c.title === t) || t) })) }, null, 1), b);
   }
   if (b.dataset.act === "del") {
-    const mine = workPack(w).drills.filter((d) => !DB.works.some((o) => o !== w && o.passages.some((p) => p.drills.includes(d.title))));
-    if (!confirm(`Delete “${w.title}” and its ${mine.length} drill${mine.length === 1 ? "" : "s"}? Their medals go too; the practice log stays.`)) return;
+    const pages = Pages.of(w.id).map((x) => x.id), mine = workPack(w).drills.filter((d) => !DB.works.some((o) => o !== w && o.passages.some((p) => p.drills.includes(d.title))));
+    if (!confirm(`Delete “${w.title}” and its ${mine.length} drill${mine.length === 1 ? "" : "s"}${pages.length ? `, with ${pages.length} page${pages.length === 1 ? "" : "s"} of sheet music` : ""}? Their medals go too; the practice log stays.`)) return;
+    if (pages.length) Pages.remove(pages);
     DB.works = DB.works.filter((x) => x !== w);
     mine.forEach(forgetDrill);
     save(); applyConfig(); renderAll();
@@ -4462,9 +4563,10 @@ document.addEventListener("click", (e) => {
   else if (e.target.closest("[data-tunestop]")) { calib = null; renderIdle(); setMsg("Press Start (or Space) when you're ready."); }
 });
 $("#resetBtn").onclick = () => {
-  if (!confirm(`Erase all medals, XP, streak and note history?${Takes.count() ? " Your piece recordings go too." : ""}${Runs.list().length ? " Your practice recordings stay (Recordings tab)." : ""}`)) return;
+  if (!confirm(`Erase all medals, XP, streak and note history?${Takes.count() ? " Your piece recordings go too." : ""}${Pages.list().length ? " So do your pages of sheet music." : ""}${Runs.list().length ? " Your practice recordings stay (Recordings tab)." : ""}`)) return;
   if (fix) stopFix(null);
   for (const x of DB.pieces || []) Mirror.removed("takes", x.id, x.id);
+  Pages.remove(Pages.list().map((x) => x.id));
   const s = DB.settings; DB = defaults(); DB.settings = s; save(); renderAll();
   stopThenNow(); $("#pcReport").innerHTML = ""; Takes.prune([]).then(() => renderPieceHistory());
 };
@@ -4485,6 +4587,10 @@ $("#backupLoad").onchange = async (e) => {
   $("#backupMsg").textContent = `✓ Loaded progress from ${f.name}.${Sync.enabled() && Sync.signedIn() ? " It syncs to this site's account next." : ""}`;
 };
 document.addEventListener("keydown", async (e) => {
+  if (pg) { // a page is open: its keys, and no run starts behind it
+    if (e.code === "Escape") closePages(); else if (e.code === "ArrowRight") turnPage(1); else if (e.code === "ArrowLeft") turnPage(-1);
+    return;
+  }
   if (["INPUT", "SELECT", "TEXTAREA"].includes(e.target.tagName)) return;
   if (e.code === "Space") {
     if (recTab()) return; // there it's for the player and its buttons
@@ -4665,6 +4771,12 @@ Mirror.start({
     changed: () => { if (!earRec && !earPlaying) renderEar(); },
   },
   runs: { open: Runs.open, round: Runs.round },
+  pages: {
+    open: Pages.open, list: () => Pages.list().map((x) => ({ id: x.id, t: x.id })), wanted: () => true,
+    get: async (id) => { const x = Pages.list().find((y) => String(y.id) === String(id)), blob = x && (await Pages.picture(x.id)); return blob && { t: x.id, blob, meta: { work: x.work } }; },
+    put: (x, buf) => Pages.put({ id: x.id, ...x.meta }, new Blob([buf], { type: x.type })), del: (id) => Pages.forget([+id]),
+    changed: Pages.changed,
+  },
 }, renderKept);
 $("#syncBtn").onclick = () => (Sync.signedIn() ? Sync.signOut() : Sync.signIn());
 Sync.start({

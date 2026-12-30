@@ -49,7 +49,7 @@ It started as a scale trainer, because I hadn't developed the ear for notes in 3
 
 - **The app measures and the agent designs.** Scoring and the coach's notes are rules in plain code, so the same playing gets the same feedback. Claude works on top of those numbers, and the app validates everything it writes. If a drill is invalid, nothing is saved.
 - **Progress has to mean I got better.** The log once compared in-tune rates against each run's own target. When the target tightened from ±25¢ to ±15¢, identical playing read as "worse". Trends now use one fixed yardstick.
-- **Recordings are yours.** They stay on your device unless you sign in on a hosted copy. Signed in, they're also stored on the server, and the app opens them only for your account. Your practice runs are recorded only then, and each is deleted after 30 days unless you preserve it. Deleting a recording removes it from the app; encrypted backups drop it within about six months.
+- **Recordings are yours.** They stay on your device unless you sign in on a hosted copy. Signed in, they're also stored on the server, and the app opens them only for your account. Your practice runs are recorded only then, and each is deleted after 30 days unless you preserve it. Deleting a recording removes it from the app; encrypted backups drop it within about six months. The same goes for pages of sheet music. Claude has no access to either on the server.
 - **Say what's evidence and what's a guess.** Each practice rule [names its source](docs/references.md) and how strong it is, or says it's my own default.
 
 [DECISIONS.md](DECISIONS.md) has the rest, with what was rejected and what would change the answer.

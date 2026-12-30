@@ -1,6 +1,6 @@
-// Recordings on the server and on every signed-in device (DECISIONS.md, 2026-12-28): piece recordings (takes.js) and
-// the Ear tab's notes. Each device keeps them all, so they play offline; the server (platform-kit's, at /files) is where
-// the devices meet. Runs after each sync of the progress, so the server's list and DB.pieces belong together.
+// Recordings on the server and on every signed-in device (DECISIONS.md, 2026-12-28): piece recordings (takes.js), the
+// Ear tab's notes and pages of sheet music (pages.js). Each device keeps them all, so they are there offline; the server
+// (platform-kit's, at /files) is where the devices meet. Runs after each sync of the progress, so the server's list and DB.pieces belong together.
 // Practice runs (runs.js) go through the same round, by rules of their own: a device doesn't keep them all.
 //
 // A recording is deleted from a device only when the server says it was deleted, and from the server only when someone
