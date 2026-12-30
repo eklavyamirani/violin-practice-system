@@ -43,13 +43,33 @@ It started as a scale trainer, because I hadn't developed the ear for notes in 3
 | One drill's report couldn't show habits across a week | A 90-day practice log, with patterns across drills |
 | I slid into tune after landing, and the app scored it as correct | Scoring where the finger first touches down |
 | Moving reports and drills to and from Claude by hand | An MCP connector: Claude reads practice and adds drills |
-| Drills improved, but the goal was music | The piece I'm learning is now the home view |
+| Scales weren't getting me to real music | The piece I'm learning is the home view, cut into short passages |
+
+### Then I started a real piece
+
+I tried it before building anything: Claude cut the piece into passages through the connector, and I practised them in the app as it was. That showed what was missing:
+
+| Where I got stuck | What I built |
+|---|---|
+| Plain noteheads didn't show the rhythm, so I couldn't sight-read it | Real sheet music: stems, beams, rests, slurs, 3/8 and 6/8 |
+| After a run I couldn't tell how far I was from the page | My pitch and timing under every note, and playback of my run, the written notes, or both |
+| I couldn't play to the click, and one drift marked every later note wrong | Clicks on 16ths that thin out as I stay with them, and results that say "Even, but 4% fast" |
+| I'd fix one finger and the next one was still out | A hand frame drill: four fingers in mixed order, judged by the gaps between them |
+| I wanted to play more than one passage at a time | Several passages joined into one run |
+| A run's sound was gone once the next one started | Every run recorded while I'm signed in |
+
+<img src="docs/media/yours.png" width="620" alt="A run's results. The notes are written out on a staff, and under each one is how far off it was: C sharp 32 cents sharp, D 145 milliseconds early, the last B held for only 60% of its length. Buttons play your run, the written notes, or both together. The coach's note says that one of two half notes was cut short.">
+
+<sub>A run's results, from scripted playing. No model writes these notes either.</sub>
+
+My practice has become more productive and more enjoyable since. That's my own judgement, not something the app measured.
 
 ## Product decisions
 
 - **The app measures and the agent designs.** Scoring and the coach's notes are rules in plain code, so the same playing gets the same feedback. Claude works on top of those numbers, and the app validates everything it writes. If a drill is invalid, nothing is saved.
 - **Progress has to mean I got better.** The log once compared in-tune rates against each run's own target. When the target tightened from ±25¢ to ±15¢, identical playing read as "worse". Trends now use one fixed yardstick.
-- **Recordings are yours.** They stay on your device unless you sign in on a hosted copy. Signed in, they're also stored on the server, and the app opens them only for your account. Your practice runs are recorded only then, and each is deleted after 30 days unless you preserve it. Deleting a recording removes it from the app; encrypted backups drop it within about six months. The same goes for pages of sheet music. Claude has no access to either on the server.
+- **A mistake counts once.** One early entry used to make every later note wrong. Now the app asks two questions: was the rhythm right, and was it with the click? The first decides whether I pass, the second how many clicks I get next time.
+- **Recordings are yours.** They stay on your device unless you sign in on a hosted copy. Signed in, they're also stored on the server, and the app opens them only for your account. Practice runs are recorded only then, and deleted after 30 days unless you preserve them; encrypted backups drop a deleted one within about six months. Claude has no access to them, or to your pages of sheet music, on the server.
 - **Say what's evidence and what's a guess.** Each practice rule [names its source](docs/references.md) and how strong it is, or says it's my own default.
 
 [DECISIONS.md](DECISIONS.md) has the rest, with what was rejected and what would change the answer.
@@ -76,7 +96,7 @@ The $0.10 is one measured round, the one in the clip: 8 seconds, 48,000 tokens r
 - CI builds the images and signs their provenance, with [no cloud credentials here](.github/workflows/platform-images.yml).
 - An image runs only after I promote it.
 - A pull request can get its own preview with a separate database, [cleaned up automatically](.github/workflows/preview-cleanup.yml).
-- Each person's data is one row, protected by [row-level security](db/migrations/0001-state.sql).
+- Each person's progress is one row, protected by [row-level security](db/migrations/0001-state.sql).
 
 **The code is written with Claude Code.** I decide what to build, what to reject and when it's good enough. Agents implement it and record what they checked. The same kind of loop runs on the product:
 
@@ -88,7 +108,7 @@ The $0.10 is one measured round, the one in the clip: 8 seconds, 48,000 tokens r
 - **One user so far.** The before/after comparison shows whether a note improved, not that the drill caused it.
 - **I still start each round.** Nothing designs or schedules drills by itself.
 - **Automated tests use synthesized audio.** Pitch detection is held to within 3¢ on those tones. A real violin in a noisy room is harder.
-- **The tests run locally, not in CI yet.**
+- **The browser tests are run by hand.** Unit and connector tests run on every pull request.
 
 ## Run it
 
