@@ -58,6 +58,12 @@ node demo/loop/compose.mjs     # cuts docs/media/loop.gif, and an mp4 in demo/ou
 
 It runs the app with its own sync and Claude's connector on this machine, on made-up practice. Claude's session is kept in `demo/loop/agent-round.json` and replayed; `capture.mjs --agent` asks Claude again. To use a real violin instead of scripted playing, set `TAKE_BEFORE`, `TAKE_DRILL` and `TAKE_AFTER` to WAV files (the header of `capture.mjs` says what to play).
 
+The picture of a run's results (`docs/media/yours.png`) is cut from what `node demo/test/yours.mjs --shots <dir>` saves:
+
+```bash
+ffmpeg -i <dir>/1-yours.png -vf "crop=1386:924:488:578" -frames:v 1 docs/media/yours.png
+```
+
 ## Files
 
 - `index.html`: the app (UI, drills, scoring, progress)
